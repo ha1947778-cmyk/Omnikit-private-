@@ -65,7 +65,18 @@ jobs:
             echo "ERROR: Missing STORE_PASSWORD or KEY_PASSWORD repository secret."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > my-upload-key.jks
+          case "$STORE_PASSWORD" in
+            STORE_PASSWORD=*|*" "*|*$'\n'*) echo "ERROR: STORE_PASSWORD contains label prefix or spaces. Paste ONLY the password value." ; exit 1 ;;
+          esac
+          case "$KEY_PASSWORD" in
+            KEY_PASSWORD=*|*" "*|*$'\n'*) echo "ERROR: KEY_PASSWORD contains label prefix or spaces. Paste ONLY the password value." ; exit 1 ;;
+          esac
+          CLEAN_B64=$(printf '%s' "$KEYSTORE_BASE64" | sed 's/^KEYSTORE_BASE64=//' | tr -d '[:space:]"')
+          echo "Base64 character count: ${#CLEAN_B64}"
+          if ! printf '%s' "$CLEAN_B64" | base64 -d > my-upload-key.jks; then
+            echo "ERROR: KEYSTORE_BASE64 is not valid base64. Check your backup file and paste ONLY the base64 string."
+            exit 1
+          fi
           echo "Decoded keystore size: $(wc -c < my-upload-key.jks) bytes"
           keytool -list -keystore my-upload-key.jks -storepass:env STORE_PASSWORD -alias upload
           if [ ! -f debug.keystore ]; then
