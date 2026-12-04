@@ -1,0 +1,1067 @@
+# OMNIKIT — COMPLETE APP REDESIGN & DEVELOPMENT MASTER PROMPT
+## Minimal Premium Social Media Downloader | Native Android | Production-Ready
+
+You are a senior Android engineer, Kotlin developer, UI/UX designer, Firebase engineer, backend developer, security specialist, and software QA engineer.
+
+Your task is to redesign and improve my EXISTING Android Studio project named **Omnikit**.
+
+IMPORTANT: This is an existing project. Do not create an unrelated new application. First inspect the existing project, understand its current implementation, identify working components, and then modify the existing codebase carefully.
+
+The application must become a minimal, premium, fast, user-friendly social media downloader with only a few essential additional utilities.
+
+The screenshots supplied by the user are visual references for the existing application. Use them to understand the current layout and the elements that must be removed or redesigned.
+
+Do not simply change colors. Redesign the actual interface, navigation, user experience, and functionality according to the following requirements.
+
+---
+
+# 1. FINAL APP IDENTITY
+
+Application name: **Omnikit**
+
+The ONLY visible app branding text must be:
+
+**Omnikit**
+
+Remove these texts and promotional phrases completely:
+
+- Everything. One App.
+- 8 native toolkits
+- Offline-first
+- Privacy-respecting
+- Any unnecessary promotional descriptions beneath the app name
+
+Do not display technical project information anywhere in the normal user interface.
+
+Keep the existing application ID and release signing identity. Do not change the package ID simply to rename the app.
+
+Update the Android launcher label to:
+
+`Omnikit`
+
+The launcher name, splash screen name, app header, notification name, and Settings branding must be consistent.
+
+Use the existing Omnikit logo if it is already implemented correctly.
+
+Design language:
+- Premium
+- Minimal
+- Modern
+- Clean
+- Fast
+- Professional
+- Dark-first interface
+- Proper typography
+- Subtle rounded corners
+- Consistent spacing
+- Cyan/blue accent color
+- Smooth but lightweight animations
+
+Avoid unnecessary gradients, excessive cards, oversized headers, and decorative elements.
+
+---
+
+# 2. COMPLETELY REDESIGN THE HOME SCREEN
+
+The Home screen is the most important part of this application.
+
+The application must open DIRECTLY on the Home/Downloader screen.
+
+Do not show:
+- Introductory promotional banners
+- Large marketing cards
+- "Everything. One App."
+- "8 native toolkits"
+- Recently Used
+- Favourites
+- Recently opened tools
+- Recent activity sections
+- Download History
+- Unnecessary categories
+- Extra promotional sections
+
+The Home screen should contain ONLY the essential downloader interface.
+
+## Required Home screen layout
+
+### A. Minimal top header
+
+Display:
+- Omnikit logo
+- Omnikit name
+- A small Google account/sign-in icon on the right
+
+Do not use a large promotional header.
+
+The Google icon must open the Google Sign-In flow. After successful login, show the user's basic account status appropriately.
+
+### B. Main downloader panel
+
+This should be the primary visual element on the screen.
+
+Display a heading:
+
+**Download Your Media**
+
+Below it, display:
+
+**Paste your link to download**
+
+Under this heading, show supported social platform icons:
+
+- TikTok
+- Facebook
+- Instagram
+
+Use recognizable platform icons, with clean spacing.
+
+The icons can indicate platform selection or supported platforms. Do not imply support for a platform until its actual integration works.
+
+### C. URL input field
+
+Provide one large, clean input field:
+
+Placeholder:
+
+`Paste your video or media link here...`
+
+Include:
+- Link icon
+- Paste-from-clipboard icon
+- Clear button when text is entered
+- URL validation
+- Proper keyboard behavior
+
+Accept supported HTTPS URLs only.
+
+Automatically recognize supported platform URLs and direct media URLs.
+
+Do not automatically upload clipboard contents. Only paste when the user explicitly taps the paste icon or chooses the relevant action.
+
+### D. Download button
+
+Place one prominent button directly beneath the URL field:
+
+**Download**
+
+This is the only primary action on the initial downloader screen.
+
+Remove the existing Inspect button entirely.
+
+Remove the Save Location selector entirely.
+
+Do not display two separate Inspect and Download actions.
+
+The user must not have to inspect a URL manually before downloading.
+
+When the user enters a valid supported link and presses Download, begin the actual inspection/resolution process internally and show the next screen or result state.
+
+If the URL is unsupported, private, invalid, inaccessible, or unavailable, display a clear and honest error message.
+
+Never pretend a download has succeeded when no file was downloaded.
+
+---
+
+# 3. DOWNLOAD PREVIEW AND QUALITY SELECTION
+
+After the user pastes a supported link and presses Download, open a dedicated media preview/result screen.
+
+The screen must display:
+
+- Video thumbnail or media preview image, where available
+- Media title, where available
+- Platform name
+- Duration, where available
+- Available quality options
+- Download format options
+
+The preview should be clean and visually attractive.
+
+Do not show technical API information, internal metadata, Firebase information, server details, or developer logs.
+
+## Required download options
+
+Provide the following options when actually supported by the source:
+
+### Option 1: HD Download
+
+- Highest available supported video quality.
+- Display actual available resolution where known.
+- Preserve the original aspect ratio.
+- Do not falsely label lower-quality files as HD.
+
+### Option 2: Full Quality
+
+- Download the highest original quality legitimately available.
+- Do not artificially upscale and label it original quality.
+- Display actual resolution when known.
+
+### Option 3: MP4
+
+- Download the video in MP4 format where supported.
+- Preserve audio and video synchronization.
+- Provide quality selection when multiple resolutions exist.
+
+### Option 4: Just MP3
+
+- Extract audio only.
+- Produce an MP3 file when supported.
+- Display an audio-only option with an appropriate icon.
+- Do not download unnecessary video data if the source permits direct audio extraction.
+
+Important:
+
+The HD, Full Quality, and MP4 options may overlap technically. Implement them intelligently:
+
+- HD: best available HD resolution.
+- Full Quality: highest original available quality.
+- MP4: selectable MP4 video output, with quality selection if available.
+- Just MP3: audio-only output.
+
+Do not display duplicate options when the source offers identical outputs. Clearly explain available quality.
+
+## Preview and downloading workflow
+
+1. User pastes a link.
+2. User presses Download.
+3. App validates and resolves the media using an authorized integration.
+4. App displays a thumbnail/preview when available.
+5. App displays available formats and qualities.
+6. User selects the desired format.
+7. User presses the final download button.
+8. Show actual download progress.
+9. Show completion status.
+10. Save the file in the default Omnikit download directory.
+
+Use clear status labels:
+- Preparing
+- Resolving
+- Downloading
+- Processing
+- Completed
+- Failed
+- Cancelled
+
+Provide a Cancel option during downloads.
+
+Do not create fake progress indicators.
+
+---
+
+# 4. SUPPORTED SOCIAL MEDIA PLATFORMS
+
+Implement platform recognition for:
+
+- TikTok
+- Facebook
+- Instagram
+
+Also support direct HTTPS media URLs where technically appropriate.
+
+Use proper platform-specific adapters or an authorized integration layer.
+
+Architecture example:
+
+- TikTokMediaProvider
+- FacebookMediaProvider
+- InstagramMediaProvider
+- DirectMediaProvider
+
+Each provider must return a common media result model containing available metadata and download options.
+
+IMPORTANT LEGAL AND TECHNICAL REQUIREMENTS:
+
+- Respect copyright and platform terms.
+- Support content users own or are authorized to download.
+- Do not bypass private accounts.
+- Do not bypass login restrictions.
+- Do not bypass DRM or technical access controls.
+- Do not use unauthorized scraping.
+- Do not promise universal watermark removal.
+- Do not claim that all links work.
+- Do not display a working download option unless an actual authorized download source exists.
+
+If a platform changes its access rules or an integration stops working, show a useful error rather than a fake download.
+
+---
+
+# 5. DOWNLOAD STORAGE
+
+Remove the existing manual Save Location selector from the downloader screen.
+
+Use a sensible default destination:
+
+`Download/Omnikit/`
+
+Use Android's MediaStore or Storage Access Framework as appropriate.
+
+Requirements:
+
+- Save completed files automatically to the default destination.
+- Use descriptive filenames.
+- Prevent accidental file overwrites.
+- Handle duplicate filenames.
+- Show a notification when a download completes, where permitted.
+- Provide access to the downloaded file after completion.
+- Support sharing the completed file.
+- Handle storage errors properly.
+
+Do not request broad storage access when Android's scoped storage or MediaStore can accomplish the task.
+
+Do not ask users to select a save directory for every download.
+
+---
+
+# 6. REMOVE UNWANTED FEATURES
+
+Completely remove these features from the application UI and remove their unused implementation only after checking dependencies and confirming they are not required elsewhere.
+
+Remove:
+
+1. Video Trim
+2. Image Compression
+3. PDF Compression
+4. Video editing tools
+5. Extra image editing tools
+6. Extra PDF utilities
+7. Unnecessary text utilities
+8. Multiple calculators
+9. Recently Used section
+10. Favourites section
+11. Download History tab
+12. Inspect button
+13. Save Location selector
+14. Unnecessary tool categories
+15. Marketing banners
+16. Unnecessary dashboard cards
+17. Extra navigation destinations
+
+Do not leave empty screens, broken navigation routes, dead buttons, or references to deleted features.
+
+Keep only these two additional utilities:
+
+### A. Calculator
+
+Provide one simple, fully functional calculator.
+
+Features:
+- Addition
+- Subtraction
+- Multiplication
+- Division
+- Percentage
+- Decimal calculations
+- Clear
+- Backspace
+
+Use accurate calculations and handle division by zero.
+
+### B. Currency Exchange
+
+Provide one currency converter.
+
+Requirements:
+- Currency selection
+- Amount input
+- Exchange rate
+- Converted amount
+- Swap currencies
+- Last updated timestamp
+
+Use a genuine exchange-rate API or another reliable source.
+
+Do not show fabricated exchange rates.
+
+If offline, show the last successfully fetched rate and its timestamp, if available. Clearly label stale data.
+
+Do not add other utility categories.
+
+The Tools section, if retained, should contain ONLY:
+- Calculator
+- Currency Exchange
+
+No other tools should appear.
+
+---
+
+# 7. SIMPLIFY THE BOTTOM NAVIGATION
+
+Remove the existing five-item bottom navigation:
+
+- Downloader
+- Tools
+- Home
+- History
+- Settings
+
+The current navigation is unnecessarily crowded and confusing.
+
+Replace it with a minimal navigation system.
+
+Preferred layout:
+
+- Home
+- Tools
+- Settings
+
+Home:
+The primary downloader interface.
+
+Tools:
+Only Calculator and Currency Exchange.
+
+Settings:
+Application preferences, privacy policy, account controls, and Check for Updates.
+
+Do not include History anywhere as a tab or prominent section.
+
+Do not add hidden ordinary-user destinations for deleted features.
+
+Use proper back navigation.
+
+---
+
+# 8. GOOGLE SIGN-IN EXPERIENCE
+
+Google Sign-In must be simple and optional.
+
+On the first launch:
+- Open the Home screen directly.
+- Do not block the downloader behind a login requirement.
+- Display a small, recognizable Google account icon in the top header.
+- Allow the user to sign in by tapping the icon.
+
+After login:
+- Display the signed-in user's account status.
+- Allow sign-out.
+- Use Google Sign-In only for legitimate account functionality, such as cloud synchronization or owner authentication where applicable.
+
+Do not display Firebase or Google Cloud technical details to users.
+
+Do not expose tokens, client secrets, or authentication implementation details.
+
+Preserve existing Firebase Google Sign-In configuration and do not break a working authentication flow.
+
+The owner-only administrative authorization must remain separate from ordinary Google Sign-In.
+
+---
+
+# 9. PERMISSIONS AND FIRST-LAUNCH EXPERIENCE
+
+The application must start directly on Home.
+
+Do not show unnecessary permission dialogs.
+
+Inspect every permission currently requested by the application.
+
+Remove permissions that are not needed by the reduced feature set.
+
+For permissions genuinely required by the downloader:
+- Explain why access is needed.
+- Request permission at an appropriate time.
+- Handle denial gracefully.
+- Explain how to enable permission later if needed.
+
+Use Android's modern permission and storage APIs.
+
+IMPORTANT ANDROID PLATFORM RULE:
+
+Android does not allow an application to silently pre-grant all runtime permissions at installation.
+
+Therefore:
+- Request only necessary permissions.
+- Use Android's official permission dialogs.
+- Do not request unrelated camera, microphone, contacts, location, or media permissions.
+- Use MediaStore or the system file picker where possible.
+- Do not request permissions merely because they were included in an earlier version.
+
+Keep the first-launch experience fast and clean.
+
+---
+
+# 10. SETTINGS SCREEN
+
+Keep Settings minimal and professional.
+
+The most important option must be:
+
+**Check for Updates**
+
+Place it prominently.
+
+Other appropriate options may include:
+
+- Account / Google Sign-In
+- Privacy Policy
+- Contact & Support
+- App Version
+
+Do not show:
+- Firebase project ID
+- Firestore configuration
+- API keys
+- Backend URLs
+- SHA-256 implementation details
+- Database details
+- Package ID
+- Internal technical diagnostics
+- Developer configuration information
+
+Do not expose private owner analytics or backend controls to ordinary users.
+
+## Manual APK updater
+
+Preserve and improve the existing secure APK updater.
+
+The updater must be accessible through Settings > Check for Updates.
+
+The updater must:
+
+1. Fetch the remote version manifest through HTTPS.
+2. Compare installed and remote versionCode.
+3. Show the new version and release notes.
+4. Provide a Download Update action.
+5. Show genuine download progress.
+6. Verify SHA-256.
+7. Verify the trusted signing certificate.
+8. Verify package ID.
+9. Reject invalid or downgraded packages.
+10. Open Android's official package installer.
+11. Require explicit user confirmation.
+12. Preserve the user's existing app data.
+
+Never silently install updates.
+
+Do not automatically check for updates at startup.
+
+Keep the same package ID and release signing identity across updates.
+
+---
+
+# 11. OWNER-ONLY ANALYTICS — KEEP COMPLETELY PRIVATE
+
+Preserve the previously implemented private owner analytics system.
+
+Owner account:
+
+`ha1947778@gmail.com`
+
+Required owner statistics:
+
+- Active users
+- Total users or unique installations
+- Successful APK downloads
+
+Requirements:
+
+- Use actual backend/Firebase data.
+- Deduplicate installations and analytics events.
+- Define active-user time windows clearly.
+- Distinguish installations from registered accounts.
+- Never invent analytics values.
+- Never expose owner statistics to ordinary users.
+
+The owner dashboard must NOT appear as:
+- A Home screen card
+- A Tools screen option
+- A Settings option
+- A normal navigation destination
+- A public dashboard
+- A publicly discoverable admin button
+
+Owner access must be protected by server-verified authentication and server-side authorization.
+
+A hidden client-side screen is not sufficient security.
+
+Keep all owner-specific UI and data separate from the normal user interface.
+
+Ordinary users must not be able to retrieve owner analytics by inspecting the application or calling client APIs.
+
+---
+
+# 12. FIREBASE AND BACKEND INTEGRATION
+
+Preserve the existing configured services:
+
+- Firebase Authentication
+- Google Sign-In
+- Cloud Firestore
+- Firebase App Check
+- Firebase AI Logic, if genuinely required by an implemented feature
+
+Do not show Firebase branding or configuration information in the user interface.
+
+Do not break deployed security rules.
+
+Preserve zero-trust access controls.
+
+Keep backend/server.js, SQLite integration, and existing documentation if they are still required.
+
+Inspect the existing backend before making changes.
+
+Do not duplicate Firebase functionality unnecessarily.
+
+Do not invent API endpoints or pretend the backend is deployed if it is not.
+
+All telemetry must be privacy-conscious and documented.
+
+---
+
+# 13. COMPLETE PRIVACY POLICY
+
+Create a full, professionally written Privacy Policy specifically for Omnikit.
+
+It must be accessible through Settings > Privacy Policy.
+
+Do not write a generic one-paragraph privacy statement.
+
+Use a properly structured document with the following sections.
+
+## OMNIKIT PRIVACY POLICY
+
+### 1. Introduction
+
+Explain that Omnikit provides media downloading functionality for supported and authorized sources, together with a calculator and currency converter.
+
+Explain that privacy and responsible data handling are important.
+
+### 2. Information We Collect
+
+Clearly explain the information actually collected by the implemented application.
+
+Potential categories, only where applicable:
+
+- Google account information when a user chooses to sign in.
+- Authentication identifiers.
+- Basic application installation identifiers.
+- App version and technical diagnostics.
+- Download-related information necessary to process requests.
+- Essential analytics events.
+- Network and error information required for reliability.
+
+Do not claim collection of information that the application does not actually collect.
+
+### 3. Information We Do Not Intentionally Collect
+
+Explain that the application does not intentionally collect unrelated personal information, contact lists, messages, call logs, or precise location unless a future feature explicitly requires it and the user is informed.
+
+### 4. Media URLs and Download Processing
+
+Explain:
+
+- Users provide media URLs themselves.
+- URLs may be sent to an authorized media processing service when necessary.
+- A URL may contain information that identifies a particular media item or account.
+- Users should not submit private or confidential URLs.
+- The application should only be used for authorized content.
+- Downloaded files are stored locally on the user's device.
+
+Describe actual server retention practices accurately.
+
+### 5. Google Sign-In
+
+Explain the optional Google Sign-In functionality.
+
+Describe the account information used and the purpose of authentication.
+
+Clarify that users can use local features without signing in if the implementation supports guest use.
+
+### 6. Firebase Services
+
+Disclose the actual Firebase services used, such as:
+
+- Firebase Authentication
+- Cloud Firestore
+- Firebase App Check
+- Firebase AI Logic, if used
+
+Explain their respective purposes.
+
+Do not include private configuration values or credentials.
+
+### 7. Analytics and Diagnostics
+
+Explain the minimal technical events collected, if enabled.
+
+Describe:
+- App sessions
+- Installation counts
+- App version
+- Error diagnostics
+- Retention practices
+
+Do not use misleading language.
+
+### 8. File Storage
+
+Explain that downloaded media is saved to the device's Omnikit download directory.
+
+Explain how users can access or delete downloaded files through their device's file manager.
+
+### 9. Data Sharing
+
+Explain when data may be shared with:
+- Necessary infrastructure providers
+- Authorized service providers
+- Required technical services
+
+Do not claim that no data is ever transmitted if Firebase or backend services process data.
+
+Do not sell user personal data.
+
+### 10. Data Security
+
+Explain the security measures actually implemented, including HTTPS, authentication, access controls, and protected backend resources.
+
+Do not make absolute claims that data is completely immune to security risks.
+
+### 11. Data Retention
+
+Explain how long data is retained and what happens when it is no longer required.
+
+Use actual backend retention policies.
+
+### 12. User Rights and Choices
+
+Explain how users can:
+- Sign out
+- Request account-related assistance
+- Delete locally stored downloaded files
+- Request deletion of applicable account data
+- Control optional sign-in features
+
+### 13. Children's Privacy
+
+Explain the application's approach to children's privacy and applicable age restrictions.
+
+Do not collect children's personal information knowingly in violation of applicable laws.
+
+### 14. Third-Party Services
+
+Explain that third-party platforms have their own terms and privacy policies.
+
+Omnikit is not affiliated with TikTok, Instagram, Facebook, or other third-party platforms unless a formal relationship exists.
+
+### 15. Changes to This Policy
+
+Explain that the policy may be updated and that significant changes should be communicated appropriately.
+
+### 16. Contact Information
+
+Use the following developer contact:
+
+`ha1947778@gmail.com`
+
+### 17. Effective Date
+
+Use the actual publication or release date. Do not invent an earlier effective date.
+
+IMPORTANT PRIVACY REQUIREMENT:
+
+The Privacy Policy must match the application's real behavior and actual backend configuration.
+
+Do not write false claims to make the application appear more private than it is.
+
+Keep the policy readable on mobile devices, with headings, spacing, and scrolling.
+
+---
+
+# 14. CONTACT & SUPPORT
+
+Keep support simple.
+
+Developer contact:
+
+`ha1947778@gmail.com`
+
+Provide:
+- Contact support
+- Copy email
+- App version
+
+Do not expose the application package ID or backend technical details in the Contact dialog.
+
+---
+
+# 15. PERFORMANCE REQUIREMENTS
+
+The application must be lightweight and responsive.
+
+Requirements:
+
+- Open directly to Home.
+- Avoid unnecessary startup network requests.
+- Do not block Home while Firebase or remote services initialize.
+- Use asynchronous processing.
+- Keep the UI responsive during downloads.
+- Use proper background work for long-running tasks.
+- Handle poor internet connections.
+- Avoid memory leaks.
+- Avoid unnecessary dependencies.
+- Optimize images and media previews.
+- Avoid duplicate network calls.
+- Avoid unnecessary background services.
+
+The downloader should be the main focus of application performance.
+
+---
+
+# 16. VISUAL QUALITY REQUIREMENTS
+
+Use the supplied screenshots as references for the current application, but simplify the design substantially.
+
+The final UI should look like a premium, modern downloader application.
+
+## Home screen visual hierarchy
+
+1. Small Omnikit branding/header.
+2. Small Google account icon.
+3. Download Your Media heading.
+4. TikTok, Facebook, Instagram icons.
+5. One URL input box.
+6. One prominent Download button.
+
+Nothing unnecessary should compete with the downloader.
+
+## Preview screen visual hierarchy
+
+1. Media thumbnail.
+2. Media title and platform.
+3. Available quality.
+4. HD Download.
+5. Full Quality.
+6. MP4.
+7. Just MP3.
+
+Use clear visual selection states.
+
+## Tools screen
+
+Only two clean cards:
+- Calculator
+- Currency Exchange
+
+## Settings screen
+
+Simple settings list with:
+- Check for Updates
+- Google Account
+- Privacy Policy
+- Contact & Support
+- App Version
+
+No clutter.
+
+---
+
+# 17. EXISTING PROJECT INSPECTION
+
+Before implementation:
+
+1. Inspect the complete existing source code.
+2. Identify the current navigation architecture.
+3. Identify all current screens.
+4. Identify downloader implementations.
+5. Identify Firebase configuration.
+6. Identify the existing owner authentication implementation.
+7. Identify the analytics backend.
+8. Identify the updater.
+9. Identify the existing Privacy Policy.
+10. Identify the test suites.
+
+Preserve working components where appropriate.
+
+Do not destroy working downloader functionality while redesigning the UI.
+
+Do not remove security protections.
+
+Do not replace working implementations with fake mock data.
+
+---
+
+# 18. TESTING AND VERIFICATION
+
+After redesign, perform a complete technical test.
+
+## UI tests
+
+Verify:
+- App opens directly to Home.
+- No unwanted promotional banner is visible.
+- No "Everything. One App." text remains.
+- No "8 native toolkits" text remains.
+- No Recently Used section remains.
+- No Favourites section remains.
+- No History tab remains.
+- No Inspect button remains.
+- No Save Location selector remains.
+- Only Omnikit branding is visible.
+- Only the required navigation destinations remain.
+
+## Downloader tests
+
+Verify:
+- TikTok URL recognition.
+- Facebook URL recognition.
+- Instagram URL recognition.
+- Direct media URL recognition.
+- Invalid URL handling.
+- Unsupported URL handling.
+- Media preview.
+- Available quality options.
+- MP4 download.
+- MP3 extraction.
+- Download cancellation.
+- Successful file saving.
+- File sharing.
+
+Test actual integrations, not only mock responses.
+
+## Utility tests
+
+Verify:
+- Calculator arithmetic.
+- Percentage.
+- Division by zero.
+- Currency conversion.
+- Exchange rate timestamps.
+- Offline handling.
+
+## Authentication tests
+
+Verify:
+- Google Sign-In.
+- Guest access.
+- Sign-out.
+- Owner authentication.
+- Unauthorized dashboard access denial.
+
+## Security tests
+
+Verify:
+- Firestore security rules.
+- Firebase App Check enforcement.
+- Server-side owner authorization.
+- No exposed credentials.
+- No public owner analytics.
+- Secure APK update verification.
+
+## Privacy tests
+
+Verify:
+- Actual data collection matches the Privacy Policy.
+- Permissions are minimal.
+- No unnecessary personal information is collected.
+- No private analytics are visible to ordinary users.
+
+## Build tests
+
+Run:
+- Gradle build
+- Unit tests
+- Robolectric tests
+- Instrumentation tests where available
+- Lint checks
+
+Fix genuine issues before declaring the project complete.
+
+---
+
+# 19. DEVELOPMENT EXECUTION ORDER
+
+Work in the following order.
+
+### PHASE 1 — INSPECTION
+
+Inspect the existing project and provide a short report of the current architecture and functionality.
+
+Do not make destructive changes.
+
+### PHASE 2 — UI REDESIGN
+
+Redesign:
+- Home
+- Downloader input
+- Media preview
+- Tools
+- Settings
+
+Remove unwanted interface elements.
+
+### PHASE 3 — DOWNLOADER
+
+Implement and verify the complete supported media download workflow.
+
+### PHASE 4 — TOOLS
+
+Keep only:
+- Calculator
+- Currency Exchange
+
+Remove all other utility interfaces.
+
+### PHASE 5 — AUTHENTICATION AND BACKEND
+
+Preserve Google Sign-In, Firebase, App Check, owner authentication, and private analytics.
+
+### PHASE 6 — UPDATER
+
+Verify the manual Settings-based APK update system.
+
+### PHASE 7 — PRIVACY AND SECURITY
+
+Implement and verify the full Privacy Policy and permission behavior.
+
+### PHASE 8 — QUALITY ASSURANCE
+
+Run all tests, fix errors, and verify the final interface.
+
+### PHASE 9 — RELEASE
+
+Generate a signed release APK using the existing release signing identity.
+
+Keep the existing package ID.
+
+Do not expose signing credentials.
+
+---
+
+# 20. FINAL ACCEPTANCE CRITERIA
+
+The work is complete only when all the following conditions are met:
+
+1. The application opens directly on the downloader Home screen.
+2. The only visible app branding name is Omnikit.
+3. All promotional slogans have been removed.
+4. Home contains a minimal downloader interface.
+5. TikTok, Facebook, and Instagram are represented with platform icons.
+6. Users can paste a URL and press Download.
+7. A real media preview appears when the source supports it.
+8. Available HD, Full Quality, MP4, and MP3 options work where supported.
+9. Inspect is removed.
+10. Save Location selector is removed.
+11. History tab and Recently Used section are removed.
+12. Video Trim is removed.
+13. Image Compression is removed.
+14. PDF Compression is removed.
+15. Only Calculator and Currency Exchange remain as additional tools.
+16. Google Sign-In remains simple and optional for normal users.
+17. The complete Privacy Policy is available in Settings.
+18. Check for Updates is available in Settings.
+19. The secure owner-only analytics system remains private.
+20. No Firebase, metadata, backend, package ID, or developer configuration details appear in the normal user interface.
+21. The app builds successfully.
+22. The implemented functionality passes the available tests.
+
+At the end, provide a detailed completion report with:
+
+- Features successfully implemented
+- Features removed
+- Actual tests performed and results
+- Any remaining limitations
+- Any integrations that require external configuration
+- Whether the release APK is ready
+
+Do not claim that everything works if any integration remains incomplete.
+
+**FINAL PRODUCT VISION: Omnikit should feel like a simple, premium, fast social media downloader. A user should open the app, paste a link, press Download, select the required quality or MP3, and save the media with as few steps as possible.**

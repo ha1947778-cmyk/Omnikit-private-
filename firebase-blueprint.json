@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "UserBookmark": {
+      "title": "UserBookmark",
+      "description": "Optional cloud-synced favourite tool bookmark for signed-in users.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bookmark owner."
+        },
+        "toolId": {
+          "type": "string",
+          "description": "Identifier of the bookmarked Omnikit tool."
+        },
+        "label": {
+          "type": "string",
+          "description": "Display label of the bookmarked tool."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "toolId", "label", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed admin authorization record keyed by UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["owner"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "createdAt"]
+    },
+    "TelemetryEvent": {
+      "title": "TelemetryEvent",
+      "description": "Pseudonymous authenticated telemetry event for aggregate owner analytics.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID submitting the event."
+        },
+        "installId": {
+          "type": "string",
+          "description": "Pseudonymous per-installation UUID."
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["session_start", "heartbeat", "apk_download", "tool_use"]
+        },
+        "appVersionCode": {
+          "type": "integer",
+          "description": "Installed versionCode integer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when recorded (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "installId", "eventType", "appVersionCode", "createdAt"]
+    },
+    "OwnerAnalyticsSummary": {
+      "title": "OwnerAnalyticsSummary",
+      "description": "Confidential owner-only aggregate analytics snapshot.",
+      "type": "object",
+      "properties": {
+        "periodKey": {
+          "type": "string",
+          "description": "Period identifier such as overview or YYYY-MM-DD."
+        },
+        "activeUsers24h": {
+          "type": "integer"
+        },
+        "activeUsers30d": {
+          "type": "integer"
+        },
+        "totalInstallations": {
+          "type": "integer"
+        },
+        "totalApkDownloads": {
+          "type": "integer"
+        },
+        "totalMediaDownloads": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "periodKey",
+        "activeUsers24h",
+        "activeUsers30d",
+        "totalInstallations",
+        "totalApkDownloads",
+        "totalMediaDownloads",
+        "updatedAt"
+      ]
+    },
+    "AppRelease": {
+      "title": "AppRelease",
+      "description": "Published Omnikit release metadata used for automatic in-app update notifications and verified installs.",
+      "type": "object",
+      "properties": {
+        "versionCode": {
+          "type": "integer",
+          "description": "Monotonically increasing Android versionCode."
+        },
+        "versionName": {
+          "type": "string",
+          "description": "Human-readable version string such as 1.0.1."
+        },
+        "minimumSupportedVersion": {
+          "type": "integer",
+          "description": "Minimum supported versionCode."
+        },
+        "packageId": {
+          "type": "string",
+          "description": "Fixed applicationId com.aistudio.omnikit.vqmzrt."
+        },
+        "apkUrl": {
+          "type": "string",
+          "description": "HTTPS URL hosting the signed release APK."
+        },
+        "sha256": {
+          "type": "string",
+          "description": "64-character lowercase SHA-256 checksum of the release APK."
+        },
+        "mandatory": {
+          "type": "boolean",
+          "description": "Whether the update should be highlighted as important."
+        },
+        "releaseNotes": {
+          "type": "string",
+          "description": "Newline-delimited release notes shown in the update dialog."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when published (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "versionCode",
+        "versionName",
+        "minimumSupportedVersion",
+        "packageId",
+        "apkUrl",
+        "sha256",
+        "mandatory",
+        "releaseNotes",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/UserBookmark" },
+      "description": "User-isolated favourite tool bookmarks."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Owner/admin role lookup documents."
+    },
+    "/telemetry_events/{eventId}": {
+      "schema": { "$ref": "#/entities/TelemetryEvent" },
+      "description": "Write-only telemetry events readable exclusively by owner/admins."
+    },
+    "/owner_analytics_summary/{summaryId}": {
+      "schema": { "$ref": "#/entities/OwnerAnalyticsSummary" },
+      "description": "Confidential aggregate analytics readable and writable exclusively by owner/admins."
+    },
+    "/app_releases/{releaseId}": {
+      "schema": { "$ref": "#/entities/AppRelease" },
+      "description": "Published release metadata readable by signed-in users via single-document get and writable exclusively by owner/admins."
+    }
+  }
+}

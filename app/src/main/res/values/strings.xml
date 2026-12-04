@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Omnikit</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Downloader Home -->
+    <string name="download_heading">Download Your Media</string>
+    <string name="download_subheading">Paste your link to download</string>
+    <string name="download_input_placeholder">Paste your video or media link here...</string>
+    <string name="action_download">Download</string>
+
+    <!-- Tools -->
+    <string name="tools_title">Tools</string>
+    <string name="tool_calculator">Calculator</string>
+    <string name="tool_currency">Currency Exchange</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_updates">Check for Updates</string>
+    <string name="settings_account">Google Account</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_support">Contact &amp; Support</string>
+    <string name="settings_app_version">App Version</string>
+    <string name="settings_version_format">Version %1$s</string>
+
+    <!-- Common Actions -->
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_open">Open</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">Sign Out</string>
+</resources>

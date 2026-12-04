@@ -1,0 +1,70 @@
+# IDE & OS files
+*.iml
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+
+# Gradle, Kotlin & Android build folders
+.gradle
+.kotlin
+/build
+app/build/
+**/build/
+/captures
+.externalNativeBuild
+.cxx
+.build-outputs/
+
+# Compiled Android packages
+*.apk
+*.aab
+*.apks
+*.dex
+
+# Local machine configuration & environment secrets
+/local.properties
+local.properties
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Signing keys, private keys & certificates
+*.jks
+*.keystore
+*.keystore.base64
+debug.keystore
+debug.keystore.base64
+*.pem
+*.p12
+*.pfx
+*.key
+*.private.txt
+omnikit-keystore-password.private.txt
+
+# Private cloud & Firebase Admin credentials
+*service-account*.json
+*service_account*.json
+*firebase-adminsdk*.json
+google-application-credentials*.json
+
+# Backend runtime data & dependencies
+backend/node_modules/
+node_modules/
+backend/data/
+backend/release-manifest.json
+*.db
+*.db-wal
+*.db-shm
+
+# Debug logs
+*-debug.log
+firestore-debug.log
+firebase-debug.log
+

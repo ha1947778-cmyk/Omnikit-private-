@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Omnikit</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">ہوم</string>
+    <string name="nav_tools">ٹولز</string>
+    <string name="nav_settings">سیٹنگز</string>
+
+    <!-- Downloader Home -->
+    <string name="download_heading">Download Your Media</string>
+    <string name="download_subheading">Paste your link to download</string>
+    <string name="download_input_placeholder">Paste your video or media link here...</string>
+    <string name="action_download">ڈاؤن لوڈ</string>
+
+    <!-- Tools -->
+    <string name="tools_title">ٹولز</string>
+    <string name="tool_calculator">کیلکولیٹر</string>
+    <string name="tool_currency">کرنسی ایکسچینج</string>
+
+    <!-- Settings -->
+    <string name="settings_title">سیٹنگز</string>
+    <string name="settings_updates">اپڈیٹس چیک کریں</string>
+    <string name="settings_account">گوگل اکاؤنٹ</string>
+    <string name="settings_appearance">تھیم</string>
+    <string name="theme_system">سسٹم</string>
+    <string name="theme_light">لائٹ</string>
+    <string name="theme_dark">ڈارک</string>
+    <string name="settings_privacy_policy">پرائیویسی پالیسی</string>
+    <string name="settings_support">رابطہ اور سپورٹ</string>
+    <string name="settings_app_version">ایپ ورژن</string>
+    <string name="settings_version_format">ورژن %1$s</string>
+
+    <!-- Common Actions -->
+    <string name="action_copy">کاپی</string>
+    <string name="action_share">شیئر</string>
+    <string name="action_clear">صاف کریں</string>
+    <string name="action_cancel">منسوخ</string>
+    <string name="action_close">بند کریں</string>
+    <string name="action_paste">پیسٹ</string>
+    <string name="action_open">کھولیں</string>
+    <string name="action_sign_in_google">گوگل کے ساتھ سائن ان کریں</string>
+    <string name="action_sign_out">سائن آؤٹ</string>
+</resources>

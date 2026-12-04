@@ -1,0 +1,199 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: deny all unmatched paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && request.auth.token.email == 'ha1947778@gmail.com')
+      );
+    }
+
+    function isValidUserBookmark(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.toolId is string &&
+             data.toolId.size() >= 1 &&
+             data.toolId.size() <= 64 &&
+             data.label is string &&
+             data.label.size() >= 1 &&
+             data.label.size() <= 80 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidTelemetryEvent(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.installId is string &&
+             data.installId.size() >= 8 &&
+             data.installId.size() <= 64 &&
+             data.installId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.eventType in ['session_start', 'heartbeat', 'apk_download', 'tool_use'] &&
+             data.appVersionCode is int &&
+             data.appVersionCode >= 1 &&
+             data.appVersionCode <= 1000000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidOwnerAnalyticsSummary(data) {
+      return data.periodKey is string &&
+             data.periodKey.size() >= 1 &&
+             data.periodKey.size() <= 32 &&
+             data.activeUsers24h is int && data.activeUsers24h >= 0 &&
+             data.activeUsers30d is int && data.activeUsers30d >= 0 &&
+             data.totalInstallations is int && data.totalInstallations >= 0 &&
+             data.totalApkDownloads is int && data.totalApkDownloads >= 0 &&
+             data.totalMediaDownloads is int && data.totalMediaDownloads >= 0 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAppRelease(data) {
+      return data.versionCode is int &&
+             data.versionCode >= 1 &&
+             data.versionCode <= 1000000 &&
+             data.versionName is string &&
+             data.versionName.size() >= 1 &&
+             data.versionName.size() <= 32 &&
+             data.minimumSupportedVersion is int &&
+             data.minimumSupportedVersion >= 1 &&
+             data.minimumSupportedVersion <= data.versionCode &&
+             data.packageId is string &&
+             data.packageId == 'com.aistudio.omnikit.vqmzrt' &&
+             data.apkUrl is string &&
+             data.apkUrl.size() >= 12 &&
+             data.apkUrl.size() <= 1024 &&
+             data.apkUrl.matches('^https://.*') &&
+             data.sha256 is string &&
+             data.sha256.size() == 64 &&
+             data.sha256.matches('^[a-f0-9]{64}$') &&
+             data.mandatory is bool &&
+             data.releaseNotes is string &&
+             data.releaseNotes.size() <= 1000 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // 1. User-isolated bookmarks
+    match /users/{userId}/bookmarks/{bookmarkId} {
+      allow get: if isOwner(userId) && isValidId(bookmarkId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(bookmarkId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'toolId', 'label', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'toolId', 'label', 'createdAt', 'updatedAt']) &&
+                       isValidUserBookmark(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(bookmarkId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserBookmark(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(bookmarkId);
+    }
+
+    // 2. Admin role lookup (self-get only; zero client writes or listing)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    // 3. Telemetry events (authenticated create-only for own UID; read exclusively by admin/owner)
+    match /telemetry_events/{eventId} {
+      allow get: if isAdmin() && isValidId(eventId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'installId', 'eventType', 'appVersionCode', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'installId', 'eventType', 'appVersionCode', 'createdAt']) &&
+                       isValidTelemetryEvent(incoming());
+      allow update, delete: if false;
+    }
+
+    // 4. Confidential Owner Analytics Summary (strictly owner-only)
+    match /owner_analytics_summary/{summaryId} {
+      allow get: if isAdmin() && isValidId(summaryId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(summaryId) &&
+                       incoming().keys().hasAll([
+                         'periodKey', 'activeUsers24h', 'activeUsers30d',
+                         'totalInstallations', 'totalApkDownloads', 'totalMediaDownloads', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'periodKey', 'activeUsers24h', 'activeUsers30d',
+                         'totalInstallations', 'totalApkDownloads', 'totalMediaDownloads', 'updatedAt'
+                       ]) &&
+                       isValidOwnerAnalyticsSummary(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(summaryId) &&
+                       incoming().periodKey == existing().periodKey &&
+                       isValidOwnerAnalyticsSummary(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'activeUsers24h', 'activeUsers30d',
+                         'totalInstallations', 'totalApkDownloads', 'totalMediaDownloads', 'updatedAt'
+                       ]);
+      allow delete: if isAdmin() && isValidId(summaryId);
+    }
+
+    // 5. Published App Releases (single-document get for signed-in users; write exclusively by verified owner/admin)
+    match /app_releases/{releaseId} {
+      allow get: if isSignedIn() && isValidId(releaseId);
+      allow list: if false;
+      allow create: if isAdmin() &&
+                       isValidId(releaseId) &&
+                       incoming().keys().hasAll([
+                         'versionCode', 'versionName', 'minimumSupportedVersion',
+                         'packageId', 'apkUrl', 'sha256', 'mandatory', 'releaseNotes', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'versionCode', 'versionName', 'minimumSupportedVersion',
+                         'packageId', 'apkUrl', 'sha256', 'mandatory', 'releaseNotes', 'updatedAt'
+                       ]) &&
+                       isValidAppRelease(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(releaseId) &&
+                       incoming().packageId == existing().packageId &&
+                       isValidAppRelease(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'versionCode', 'versionName', 'minimumSupportedVersion',
+                         'apkUrl', 'sha256', 'mandatory', 'releaseNotes', 'updatedAt'
+                       ]);
+      allow delete: if isAdmin() && isValidId(releaseId);
+    }
+  }
+}

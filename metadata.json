@@ -1,0 +1,6 @@
+{
+  "name": "Omnikit",
+  "description": "Omnikit social media downloader with calculator and currency exchange.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
