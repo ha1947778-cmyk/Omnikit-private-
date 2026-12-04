@@ -66,7 +66,11 @@ jobs:
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > my-upload-key.jks
-          keytool -list -keystore my-upload-key.jks -storepass:env STORE_PASSWORD -alias upload | grep -E "Alias name:|SHA1:|SHA256:"
+          echo "Decoded keystore size: $(wc -c < my-upload-key.jks) bytes"
+          keytool -list -keystore my-upload-key.jks -storepass:env STORE_PASSWORD -alias upload
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
           chmod +x gradlew
 
       - name: Run unit tests and build Debug + signed Release APK
@@ -100,27 +104,11 @@ jobs:
           APK_SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
           APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version_name }}/$APK_OUT"
 
-          python3 - "$APK_SHA256" "$APK_URL" <<'PY'
-          import json, os, sys
-          sha256, apk_url = sys.argv[1], sys.argv[2]
-          notes = [line.strip() for line in os.environ.get("NOTES", "").split("|") if line.strip()]
-          manifest = {
-              "versionCode": int(os.environ["V_CODE"]),
-              "versionName": os.environ["V_NAME"],
-              "minimumSupportedVersion": 1,
-              "packageId": "com.aistudio.omnikit.vqmzrt",
-              "apkUrl": apk_url,
-              "sha256": sha256,
-              "mandatory": os.environ.get("MANDATORY", "false").lower() == "true",
-              "releaseNotes": notes or ["Bug fixes and stability improvements"]
-          }
-          with open("latest.json", "w", encoding="utf-8") as f:
-              json.dump(manifest, f, indent=2)
-          PY
+          python3 -c 'import json, os, sys; sha256, apk_url = sys.argv[1], sys.argv[2]; notes = [x.strip() for x in os.environ.get("NOTES", "").split("|") if x.strip()]; json.dump({"versionCode": int(os.environ["V_CODE"]), "versionName": os.environ["V_NAME"], "minimumSupportedVersion": 1, "packageId": "com.aistudio.omnikit.vqmzrt", "apkUrl": apk_url, "sha256": sha256, "mandatory": os.environ.get("MANDATORY", "false").lower() == "true", "releaseNotes": notes or ["Bug fixes and stability improvements"]}, open("latest.json", "w", encoding="utf-8"), indent=2)' "$APK_SHA256" "$APK_URL"
 
       - name: Clean temporary keystore before upload step
         if: always()
-        run: rm -f my-upload-key.jks
+        run: rm -f my-upload-key.jks debug.keystore
 
       - name: Publish GitHub Release with APK & latest.json
         uses: softprops/action-gh-release@v2
