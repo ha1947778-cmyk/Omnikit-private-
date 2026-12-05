@@ -100,6 +100,126 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  packaging {
+    resources {
+      excludes += listOf(
+        "META-INF/*.version",
+        "META-INF/LICENSE*",
+        "META-INF/NOTICE*",
+        "META-INF/AL2.0",
+        "META-INF/LGPL2.1",
+        "META-INF/androidx/**",
+        "META-INF/version-control-info.textproto"
+      )
+    }
+  }
+}
+
+val releaseSdkDirProvider = androidComponents.sdkComponents.sdkDirectory
+val releaseApkPath = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
+val defaultReleaseKeystorePath = "${rootDir}/my-upload-key.jks"
+val envReleaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH")
+val envReleaseStorePass = providers.environmentVariable("STORE_PASSWORD")
+val envReleaseKeyPass = providers.environmentVariable("KEY_PASSWORD")
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+  val apkProvider = releaseApkPath
+  val sdkDirProvider = releaseSdkDirProvider
+  val fallbackKs = defaultReleaseKeystorePath
+  val ksProvider = envReleaseKeystorePath
+  val storePassProvider = envReleaseStorePass
+  val keyPassProvider = envReleaseKeyPass
+
+  doLast {
+    val apkFile = apkProvider.get().asFile
+    val ksPath = ksProvider.orNull?.takeIf { it.isNotBlank() } ?: fallbackKs
+    val ksFile = File(ksPath)
+    val storePass = storePassProvider.orNull.orEmpty()
+    val keyPass = keyPassProvider.orNull.orEmpty()
+    if (!apkFile.exists() || !ksFile.exists() || storePass.isBlank() || keyPass.isBlank()) {
+      return@doLast
+    }
+
+    val sdkDir = sdkDirProvider.orNull?.asFile
+      ?: (System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME"))?.let { File(it) }
+      ?: error("Android SDK directory not found")
+    val buildToolsRoot = File(sdkDir, "build-tools")
+    val latestBuildTools = buildToolsRoot.listFiles()
+      ?.filter { it.isDirectory }
+      ?.maxWithOrNull(compareBy { dir ->
+        val parts = dir.name.split('.').map { it.toIntOrNull() ?: 0 }
+        (parts.getOrElse(0) { 0 } * 1_000_000L) +
+          (parts.getOrElse(1) { 0 } * 1_000L) +
+          parts.getOrElse(2) { 0 }
+      })
+      ?: error("No Android build-tools directory found under $buildToolsRoot")
+    val zipalignBin = File(latestBuildTools, "zipalign")
+    val apksignerBin = File(latestBuildTools, "apksigner")
+    if (!zipalignBin.exists() || !apksignerBin.exists()) {
+      error("zipalign or apksigner not found in $latestBuildTools")
+    }
+
+    val alignedTmp = File(apkFile.parentFile, "app-release-aligned-tmp.apk")
+    val signedTmp = File(apkFile.parentFile, "app-release-signed-tmp.apk")
+    alignedTmp.delete()
+    signedTmp.delete()
+
+    fun runTool(vararg args: String, extraEnv: Map<String, String> = emptyMap()) {
+      val pb = ProcessBuilder(*args)
+        .redirectErrorStream(true)
+      if (extraEnv.isNotEmpty()) {
+        pb.environment().putAll(extraEnv)
+      }
+      val proc = pb.start()
+      val out = proc.inputStream.bufferedReader().readText()
+      val exit = proc.waitFor()
+      if (exit != 0) {
+        error("Command failed ($exit): ${args.joinToString(" ")}\n$out")
+      }
+    }
+
+    runTool(
+      zipalignBin.absolutePath,
+      "-P", "16", "-f", "4",
+      apkFile.absolutePath,
+      alignedTmp.absolutePath
+    )
+    runTool(
+      apksignerBin.absolutePath,
+      "sign",
+      "--ks", ksFile.absolutePath,
+      "--ks-key-alias", "upload",
+      "--ks-pass", "env:OMNIKIT_KS_PASS",
+      "--key-pass", "env:OMNIKIT_KEY_PASS",
+      "--v1-signing-enabled", "true",
+      "--v2-signing-enabled", "true",
+      "--v3-signing-enabled", "true",
+      "--out", signedTmp.absolutePath,
+      alignedTmp.absolutePath,
+      extraEnv = mapOf(
+        "OMNIKIT_KS_PASS" to storePass,
+        "OMNIKIT_KEY_PASS" to keyPass
+      )
+    )
+    runTool(
+      apksignerBin.absolutePath,
+      "verify",
+      "--min-sdk-version", "21",
+      signedTmp.absolutePath
+    )
+    runTool(
+      zipalignBin.absolutePath,
+      "-c", "-P", "16", "4",
+      signedTmp.absolutePath
+    )
+
+    apkFile.delete()
+    if (!signedTmp.renameTo(apkFile)) {
+      signedTmp.copyTo(apkFile, overwrite = true)
+      signedTmp.delete()
+    }
+    alignedTmp.delete()
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
