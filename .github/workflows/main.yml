@@ -56,7 +56,18 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          V_CODE: ${{ inputs.version_code }}
+          V_NAME: ${{ inputs.version_name }}
         run: |
+          set -euo pipefail
+          if ! printf '%s' "$V_CODE" | grep -Eq '^[1-9][0-9]*$'; then
+            echo "ERROR: version_code must be a positive integer >= 1 (got: '$V_CODE')."
+            exit 1
+          fi
+          if [ -z "$(printf '%s' "$V_NAME" | tr -d '[:space:]')" ]; then
+            echo "ERROR: version_name cannot be empty."
+            exit 1
+          fi
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "ERROR: Missing KEYSTORE_BASE64 repository secret."
             exit 1
@@ -107,11 +118,21 @@ jobs:
           MANDATORY: ${{ inputs.mandatory }}
         shell: bash
         run: |
+          set -euo pipefail
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           APK_OUT="Omnikit-v${{ inputs.version_name }}.apk"
 
+          if [ ! -f "$APK_SRC" ]; then
+            echo "ERROR: Expected signed release APK not found at $APK_SRC"
+            exit 1
+          fi
+
           ZIPALIGN=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name zipalign | sort -V | tail -n 1)
           APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -z "$ZIPALIGN" ] || [ -z "$APKSIGNER" ]; then
+            echo "ERROR: zipalign or apksigner missing in Android SDK build-tools."
+            exit 1
+          fi
 
           "$ZIPALIGN" -P 16 -f 4 "$APK_SRC" aligned-release.apk
           "$APKSIGNER" sign \
@@ -126,8 +147,13 @@ jobs:
             aligned-release.apk
           rm -f aligned-release.apk
 
-          "$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs "$APK_OUT"
+          VERIFY_OUT=$("$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs "$APK_OUT" 2>&1)
+          printf '%s\n' "$VERIFY_OUT"
+          printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v1 scheme (JAR signing): true"
+          printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
+          printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           "$ZIPALIGN" -c -P 16 -v 4 "$APK_OUT" >/dev/null
+          unzip -tq "$APK_OUT"
 
           APK_SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
           APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version_name }}/$APK_OUT"
@@ -144,6 +170,7 @@ jobs:
           tag_name: v${{ inputs.version_name }}
           name: Omnikit v${{ inputs.version_name }}
           make_latest: true
+          fail_on_unmatched_files: true
           files: |
             Omnikit-v${{ inputs.version_name }}.apk
             latest.json

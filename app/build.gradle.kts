@@ -13,11 +13,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    val propVersionCode = (project.findProperty("OMNIKIT_VERSION_CODE") as? String)?.toIntOrNull()
-      ?: System.getenv("OMNIKIT_VERSION_CODE")?.toIntOrNull()
+    val propVersionCode = (project.findProperty("OMNIKIT_VERSION_CODE") as? String)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+      ?: System.getenv("OMNIKIT_VERSION_CODE")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
       ?: 1
-    val propVersionName = (project.findProperty("OMNIKIT_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() }
-      ?: System.getenv("OMNIKIT_VERSION_NAME")?.takeIf { it.isNotBlank() }
+    val propVersionName = (project.findProperty("OMNIKIT_VERSION_NAME") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+      ?: System.getenv("OMNIKIT_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
       ?: "1.0.0"
     val manifestUrl = (project.findProperty("OMNIKIT_UPDATE_MANIFEST_URL") as? String)?.trim()
       ?: System.getenv("OMNIKIT_UPDATE_MANIFEST_URL")?.trim()
@@ -101,6 +101,9 @@ android {
     includeInBundle = true
   }
   packaging {
+    jniLibs {
+      useLegacyPackaging = false
+    }
     resources {
       excludes += listOf(
         "META-INF/*.version",
@@ -117,6 +120,7 @@ android {
 
 val releaseSdkDirProvider = androidComponents.sdkComponents.sdkDirectory
 val releaseApkPath = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
+val rootProjectDir = rootDir
 val defaultReleaseKeystorePath = "${rootDir}/my-upload-key.jks"
 val envReleaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH")
 val envReleaseStorePass = providers.environmentVariable("STORE_PASSWORD")
@@ -125,6 +129,7 @@ val envReleaseKeyPass = providers.environmentVariable("KEY_PASSWORD")
 tasks.matching { it.name == "assembleRelease" }.configureEach {
   val apkProvider = releaseApkPath
   val sdkDirProvider = releaseSdkDirProvider
+  val projectRootDir = rootProjectDir
   val fallbackKs = defaultReleaseKeystorePath
   val ksProvider = envReleaseKeystorePath
   val storePassProvider = envReleaseStorePass
@@ -133,7 +138,8 @@ tasks.matching { it.name == "assembleRelease" }.configureEach {
   doLast {
     val apkFile = apkProvider.get().asFile
     val ksPath = ksProvider.orNull?.takeIf { it.isNotBlank() } ?: fallbackKs
-    val ksFile = File(ksPath)
+    val rawKsFile = File(ksPath)
+    val ksFile = if (rawKsFile.isAbsolute) rawKsFile else File(projectRootDir, ksPath)
     val storePass = storePassProvider.orNull.orEmpty()
     val keyPass = keyPassProvider.orNull.orEmpty()
     if (!apkFile.exists() || !ksFile.exists() || storePass.isBlank() || keyPass.isBlank()) {
