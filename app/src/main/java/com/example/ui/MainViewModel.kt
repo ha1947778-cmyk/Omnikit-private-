@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,7 +49,7 @@ class MainViewModel(
     private val preferencesRepository: UserPreferencesRepository,
     private val analyticsTracker: AnalyticsTracker,
     private val ownerRepository: OwnerRepository,
-    private val auth: FirebaseAuth,
+    private val auth: FirebaseAuth? = null,
     private val apkUpdateManager: ApkUpdateManager? = null,
     private val firestore: FirebaseFirestore? = null,
     private val appContext: Context? = null
@@ -57,8 +58,8 @@ class MainViewModel(
     val preferences: StateFlow<UserPreferences> = preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UserPreferences())
 
-    val currentUser: StateFlow<FirebaseUser?> = auth.authStateFlow()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), auth.currentUser)
+    val currentUser: StateFlow<FirebaseUser?> = (auth?.authStateFlow() ?: flowOf(null))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), auth?.currentUser)
 
     private val _isOwnerAuthorized = MutableStateFlow(false)
     val isOwnerAuthorized: StateFlow<Boolean> = _isOwnerAuthorized.asStateFlow()
@@ -136,7 +137,7 @@ class MainViewModel(
 
     fun refreshOwnerStatus() {
         viewModelScope.launch {
-            _isOwnerAuthorized.value = if (auth.currentUser != null) {
+            _isOwnerAuthorized.value = if (auth?.currentUser != null) {
                 ownerRepository.verifyOwnerAuthorization()
             } else {
                 false

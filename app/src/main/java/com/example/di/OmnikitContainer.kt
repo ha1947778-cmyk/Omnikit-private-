@@ -11,6 +11,7 @@ import com.example.data.repository.OmnikitRepository
 import com.example.owner.OwnerRepository
 import com.example.updater.ApkUpdateManager
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -28,13 +29,26 @@ class OmnikitContainer(private val appContext: Context) {
         UserPreferencesRepository(appContext)
     }
 
-    val firestore: FirebaseFirestore by lazy {
-        FirebaseFirestore.getInstance(
-            appContext.getString(R.string.firestore_database_id)
-        )
+    private fun ensureFirebaseApp(): FirebaseApp? {
+        val existing = FirebaseApp.getApps(appContext).firstOrNull()
+        if (existing != null) return existing
+        return runCatching { FirebaseApp.initializeApp(appContext) }.getOrNull()
     }
 
-    val auth: FirebaseAuth by lazy { Firebase.auth }
+    val firestore: FirebaseFirestore? by lazy {
+        val app = ensureFirebaseApp() ?: return@lazy null
+        runCatching {
+            FirebaseFirestore.getInstance(
+                app,
+                appContext.getString(R.string.firestore_database_id)
+            )
+        }.getOrNull()
+    }
+
+    val auth: FirebaseAuth? by lazy {
+        ensureFirebaseApp() ?: return@lazy null
+        runCatching { Firebase.auth }.getOrNull()
+    }
 
     val omnikitRepository: OmnikitRepository by lazy {
         OmnikitRepository(

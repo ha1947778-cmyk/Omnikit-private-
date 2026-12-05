@@ -22,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class AnalyticsTracker(
     private val preferencesRepository: UserPreferencesRepository,
-    private val firestore: FirebaseFirestore,
-    private val auth: FirebaseAuth,
+    private val firestore: FirebaseFirestore? = null,
+    private val auth: FirebaseAuth? = null,
     private val analyticsApi: OwnerAnalyticsApiService
 ) {
     private val sentDeduplicationKeys = ConcurrentHashMap<String, Long>()
@@ -67,7 +67,8 @@ class AnalyticsTracker(
         }
 
         // 2. Authenticated Firestore telemetry event (only when user is signed in)
-        val uid = auth.currentUser?.uid ?: return
+        val uid = auth?.currentUser?.uid ?: return
+        val db = firestore ?: return
         val eventId = "evt_${System.currentTimeMillis()}_${installId.takeLast(8)}"
         val path = "telemetry_events/$eventId"
         try {
@@ -78,7 +79,7 @@ class AnalyticsTracker(
                 "appVersionCode" to BuildConfig.VERSION_CODE,
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            firestore.collection("telemetry_events").document(eventId).set(payload).await()
+            db.collection("telemetry_events").document(eventId).set(payload).await()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

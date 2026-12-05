@@ -234,11 +234,12 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefsRepo = UserPreferencesRepository(context)
         val updateManager = ApkUpdateManager(context, OkHttpClient())
-        val app = FirebaseApp.initializeApp(context) ?: FirebaseApp.getInstance()
+        val app = FirebaseApp.getApps(context).firstOrNull()
+            ?: runCatching { FirebaseApp.initializeApp(context) }.getOrNull()
         val tracker = com.example.analytics.AnalyticsTracker(
             preferencesRepository = prefsRepo,
-            firestore = FirebaseFirestore.getInstance(app),
-            auth = FirebaseAuth.getInstance(),
+            firestore = app?.let { FirebaseFirestore.getInstance(it) },
+            auth = app?.let { FirebaseAuth.getInstance(it) },
             analyticsApi = com.example.core.network.NetworkClients.ownerAnalyticsApi
         )
         assertTrue(tracker.shouldSendEvent("session_start", nowMillis = 1_000L))
@@ -288,8 +289,13 @@ class ExampleRobolectricTest {
         val db = Room.inMemoryDatabaseBuilder(context, OmnikitDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        val app = FirebaseApp.initializeApp(context) ?: FirebaseApp.getInstance()
-        val repo = OmnikitRepository(db.omnikitDao(), FirebaseFirestore.getInstance(app), FirebaseAuth.getInstance())
+        val app = FirebaseApp.getApps(context).firstOrNull()
+            ?: runCatching { FirebaseApp.initializeApp(context) }.getOrNull()
+        val repo = OmnikitRepository(
+            dao = db.omnikitDao(),
+            firestore = app?.let { FirebaseFirestore.getInstance(it) },
+            auth = app?.let { FirebaseAuth.getInstance(it) }
+        )
         val vm = DownloaderViewModel(repository = repo)
 
         val resolved = ResolvedMediaResult(

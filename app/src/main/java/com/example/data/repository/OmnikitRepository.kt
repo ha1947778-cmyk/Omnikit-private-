@@ -28,8 +28,8 @@ import java.util.concurrent.TimeUnit
 
 class OmnikitRepository(
     private val dao: OmnikitDao,
-    private val firestore: FirebaseFirestore,
-    private val auth: FirebaseAuth
+    private val firestore: FirebaseFirestore? = null,
+    private val auth: FirebaseAuth? = null
 ) {
     fun observeDownloads(): Flow<List<DownloadRecordEntity>> = dao.observeDownloads()
     fun observeToolUsage(): Flow<List<ToolUsageEntity>> = dao.observeToolUsage()
@@ -134,13 +134,14 @@ class OmnikitRepository(
     }
 
     fun observeCloudBookmarks(userId: String): Flow<List<UserBookmark>> = flow {
-        if (userId.isBlank()) {
+        val db = firestore
+        if (userId.isBlank() || db == null) {
             emit(emptyList())
             return@flow
         }
         val path = "users/$userId/bookmarks"
         emitAll(
-            firestore.collection("users").document(userId).collection("bookmarks")
+            db.collection("users").document(userId).collection("bookmarks")
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(
@@ -154,7 +155,7 @@ class OmnikitRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -163,7 +164,8 @@ class OmnikitRepository(
     }
 
     private suspend fun syncSaveBookmarkToCloud(tool: OmnikitTool): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val uid = auth?.currentUser?.uid ?: return Result.success(Unit)
+        val db = firestore ?: return Result.success(Unit)
         val docId = "bm_${tool.id}"
         val path = "users/$uid/bookmarks/$docId"
         return try {
@@ -174,7 +176,7 @@ class OmnikitRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            firestore.collection("users").document(uid)
+            db.collection("users").document(uid)
                 .collection("bookmarks").document(docId)
                 .set(payload)
                 .await()
@@ -188,11 +190,12 @@ class OmnikitRepository(
     }
 
     private suspend fun syncRemoveBookmarkFromCloud(toolId: String): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val uid = auth?.currentUser?.uid ?: return Result.success(Unit)
+        val db = firestore ?: return Result.success(Unit)
         val docId = "bm_$toolId"
         val path = "users/$uid/bookmarks/$docId"
         return try {
-            firestore.collection("users").document(uid)
+            db.collection("users").document(uid)
                 .collection("bookmarks").document(docId)
                 .delete()
                 .await()

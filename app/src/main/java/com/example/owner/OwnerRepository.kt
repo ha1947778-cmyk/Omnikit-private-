@@ -45,8 +45,8 @@ data class OwnerDashboardData(
 )
 
 class OwnerRepository(
-    private val firestore: FirebaseFirestore,
-    private val auth: FirebaseAuth,
+    private val firestore: FirebaseFirestore? = null,
+    private val auth: FirebaseAuth? = null,
     private val analyticsApi: OwnerAnalyticsApiService,
     private val preferencesRepository: UserPreferencesRepository
 ) {
@@ -56,10 +56,11 @@ class OwnerRepository(
      * Ordinary users receive PERMISSION_DENIED on the backend and never pass this check.
      */
     suspend fun verifyOwnerAuthorization(): Boolean {
-        val user = auth.currentUser ?: return false
+        val db = firestore ?: return false
+        auth?.currentUser ?: return false
         return try {
             // Query owner-restricted collection directly; Firestore rules enforce isAdmin() on the server.
-            firestore.collection("owner_analytics_summary")
+            db.collection("owner_analytics_summary")
                 .limit(1)
                 .get()
                 .await()
@@ -77,11 +78,12 @@ class OwnerRepository(
     }
 
     suspend fun fetchLatestPublishedRelease(): Result<PublishedReleaseInfo?> {
-        if (auth.currentUser == null) {
+        val db = firestore
+        if (auth?.currentUser == null || db == null) {
             return Result.failure(IllegalStateException("Owner authentication required."))
         }
         return try {
-            val snap = firestore.collection("app_releases")
+            val snap = db.collection("app_releases")
                 .document("latest")
                 .get()
                 .await()
@@ -123,7 +125,8 @@ class OwnerRepository(
         mandatory: Boolean,
         releaseNotes: String
     ): Result<PublishedReleaseInfo> {
-        if (auth.currentUser == null) {
+        val db = firestore
+        if (auth?.currentUser == null || db == null) {
             return Result.failure(IllegalStateException("Owner authentication required."))
         }
         val cleanName = versionName.trim()
@@ -159,7 +162,7 @@ class OwnerRepository(
                 "releaseNotes" to cleanNotes,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            firestore.collection("app_releases")
+            db.collection("app_releases")
                 .document("latest")
                 .set(payload)
                 .await()
@@ -185,7 +188,7 @@ class OwnerRepository(
     }
 
     suspend fun fetchOwnerAnalytics(rangeDays: Int): Result<OwnerDashboardData> {
-        val user = auth.currentUser
+        val user = auth?.currentUser
             ?: return Result.failure(IllegalStateException("Owner authentication required."))
 
         val prefs = preferencesRepository.preferencesFlow.first()
@@ -229,13 +232,15 @@ class OwnerRepository(
         }
 
         // 2. Fallback to live Firestore owner-only collections (never fabricated!)
+        val db = firestore
+            ?: return Result.failure(IllegalStateException("Cloud database not configured."))
         return try {
-            val summarySnap = firestore.collection("owner_analytics_summary")
+            val summarySnap = db.collection("owner_analytics_summary")
                 .document("overview")
                 .get()
                 .await()
 
-            val telemetrySnap = firestore.collection("telemetry_events")
+            val telemetrySnap = db.collection("telemetry_events")
                 .limit(500)
                 .get()
                 .await()
