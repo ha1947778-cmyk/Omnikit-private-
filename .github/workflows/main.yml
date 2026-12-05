@@ -6,12 +6,12 @@ on:
       version_code:
         description: "Integer versionCode (increment for every update: 1, 2, 3...)"
         required: true
-        default: "1"
+        default: "2"
         type: string
       version_name:
         description: "Version name (e.g. 1.0.0, 1.0.1)"
         required: true
-        default: "1.0.0"
+        default: "1.0.1"
         type: string
       release_notes:
         description: "Release notes (separate items with |)"
@@ -41,13 +41,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Accept Android SDK licenses and install API 36.1
+      - name: Accept Android SDK licenses and install API 36
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager | head -n 1)
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-36.1" "build-tools;36.0.0" "platform-tools"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -164,6 +164,14 @@ jobs:
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           "$ZIPALIGN" -c -P 16 -v 4 "$APK_OUT" >/dev/null
           unzip -tq "$APK_OUT"
+          AAPT2=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)
+          if [ -n "$AAPT2" ]; then
+            BADGING=$("$AAPT2" dump badging "$APK_OUT")
+            printf '%s\n' "$BADGING" | head -n 5
+            printf '%s\n' "$BADGING" | grep -q "package: name='com.aistudio.omnikit.vqmzrt'"
+            printf '%s\n' "$BADGING" | grep -q "versionCode='${V_CODE}'"
+            printf '%s\n' "$BADGING" | grep -q "versionName='${V_NAME}'"
+          fi
 
           APK_SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
           APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version_name }}/$APK_OUT"
@@ -184,3 +192,16 @@ jobs:
           files: |
             Omnikit-v${{ inputs.version_name }}.apk
             latest.json
+
+      - name: Verify published GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V_NAME: ${{ inputs.version_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v${V_NAME}"
+          APK_OUT="Omnikit-v${V_NAME}.apk"
+          gh release view "$TAG" --json tagName,url,assets --jq '{tagName, url, assets: [.assets[] | {name, size, updatedAt}]}'
+          gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$APK_OUT"
+          gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "latest.json"
