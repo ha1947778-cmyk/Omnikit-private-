@@ -59,6 +59,9 @@ android {
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
+      vcsInfo {
+        include = false
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -125,6 +128,7 @@ val defaultReleaseKeystorePath = "${rootDir}/my-upload-key.jks"
 val envReleaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH")
 val envReleaseStorePass = providers.environmentVariable("STORE_PASSWORD")
 val envReleaseKeyPass = providers.environmentVariable("KEY_PASSWORD")
+val envSkipGradleResign = providers.environmentVariable("OMNIKIT_SKIP_GRADLE_RESIGN")
 
 tasks.matching { it.name == "assembleRelease" }.configureEach {
   val apkProvider = releaseApkPath
@@ -134,8 +138,12 @@ tasks.matching { it.name == "assembleRelease" }.configureEach {
   val ksProvider = envReleaseKeystorePath
   val storePassProvider = envReleaseStorePass
   val keyPassProvider = envReleaseKeyPass
+  val skipGradleResignProvider = envSkipGradleResign
 
   doLast {
+    if (skipGradleResignProvider.orNull == "true") {
+      return@doLast
+    }
     val apkFile = apkProvider.get().asFile
     val ksPath = ksProvider.orNull?.takeIf { it.isNotBlank() } ?: fallbackKs
     val rawKsFile = File(ksPath)
@@ -200,6 +208,7 @@ tasks.matching { it.name == "assembleRelease" }.configureEach {
       "--v1-signing-enabled", "true",
       "--v2-signing-enabled", "true",
       "--v3-signing-enabled", "true",
+      "--v4-signing-enabled", "false",
       "--out", signedTmp.absolutePath,
       alignedTmp.absolutePath,
       extraEnv = mapOf(
@@ -224,6 +233,7 @@ tasks.matching { it.name == "assembleRelease" }.configureEach {
       signedTmp.copyTo(apkFile, overwrite = true)
       signedTmp.delete()
     }
+    File("${signedTmp.absolutePath}.idsig").delete()
     alignedTmp.delete()
   }
 }

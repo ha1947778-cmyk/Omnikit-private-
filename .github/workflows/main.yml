@@ -6,12 +6,12 @@ on:
       version_code:
         description: "Integer versionCode (increment for every update: 1, 2, 3...)"
         required: true
-        default: "2"
+        default: "3"
         type: string
       version_name:
         description: "Version name (e.g. 1.0.0, 1.0.1)"
         required: true
-        default: "1.0.1"
+        default: "1.0.2"
         type: string
       release_notes:
         description: "Release notes (separate items with |)"
@@ -108,6 +108,7 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          OMNIKIT_SKIP_GRADLE_RESIGN: "true"
         run: |
           MANIFEST_URL="https://github.com/${{ github.repository }}/releases/latest/download/latest.json"
           ./gradlew :app:assembleRelease \
@@ -153,27 +154,38 @@ jobs:
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
+            --v4-signing-enabled false \
             --out "$APK_OUT" \
             aligned-release.apk
-          rm -f aligned-release.apk
+          rm -f aligned-release.apk "${APK_OUT}.idsig"
 
           VERIFY_OUT=$("$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs "$APK_OUT" 2>&1)
           printf '%s\n' "$VERIFY_OUT"
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v1 scheme (JAR signing): true"
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
+          "$APKSIGNER" verify --min-sdk-version 26 --max-sdk-version 35 -Werr "$APK_OUT"
           "$ZIPALIGN" -c -P 16 -v 4 "$APK_OUT" >/dev/null
           unzip -tq "$APK_OUT"
           AAPT2=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)
           if [ -n "$AAPT2" ]; then
             BADGING=$("$AAPT2" dump badging "$APK_OUT")
-            printf '%s\n' "$BADGING" | head -n 5
+            printf '%s\n' "$BADGING" | sed -n '1,5p'
             printf '%s\n' "$BADGING" | grep -q "package: name='com.aistudio.omnikit.vqmzrt'"
             printf '%s\n' "$BADGING" | grep -q "versionCode='${V_CODE}'"
             printf '%s\n' "$BADGING" | grep -q "versionName='${V_NAME}'"
           fi
 
+          APK_SIZE_BYTES=$(wc -c < "$APK_OUT" | tr -d '[:space:]')
           APK_SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
+          echo "Verified APK: $APK_OUT (${APK_SIZE_BYTES} bytes)"
+          echo "APK SHA-256: $APK_SHA256"
+          {
+            echo "### Omnikit Signed Release APK"
+            echo "- File: \`$APK_OUT\`"
+            echo "- Size: \`$APK_SIZE_BYTES\` bytes"
+            echo "- SHA-256: \`$APK_SHA256\`"
+          } >> "$GITHUB_STEP_SUMMARY"
           APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version_name }}/$APK_OUT"
 
           python3 -c 'import json, os, sys; sha256, apk_url = sys.argv[1], sys.argv[2]; notes = [x.strip() for x in os.environ.get("NOTES", "").split("|") if x.strip()]; json.dump({"versionCode": int(os.environ["V_CODE"]), "versionName": os.environ["V_NAME"], "minimumSupportedVersion": 1, "packageId": "com.aistudio.omnikit.vqmzrt", "apkUrl": apk_url, "sha256": sha256, "mandatory": os.environ.get("MANDATORY", "false").lower() == "true", "releaseNotes": notes or ["Bug fixes and stability improvements"]}, open("latest.json", "w", encoding="utf-8"), indent=2)' "$APK_SHA256" "$APK_URL"
