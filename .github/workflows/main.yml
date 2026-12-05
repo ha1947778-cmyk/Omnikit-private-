@@ -30,6 +30,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
@@ -95,18 +96,27 @@ jobs:
           fi
           chmod +x gradlew
 
-      - name: Run unit tests and build Debug + signed Release APK
+      - name: Run unit tests
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8 -Djava.awt.headless=true" \
+            --max-workers=2 \
+            --no-daemon --console=plain --stacktrace
+
+      - name: Build signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           MANIFEST_URL="https://github.com/${{ github.repository }}/releases/latest/download/latest.json"
-          ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease \
+          ./gradlew :app:assembleRelease \
+            -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8 -Djava.awt.headless=true" \
             -POMNIKIT_VERSION_CODE="${{ inputs.version_code }}" \
             -POMNIKIT_VERSION_NAME="${{ inputs.version_name }}" \
             -POMNIKIT_UPDATE_MANIFEST_URL="$MANIFEST_URL" \
-            --no-daemon --stacktrace
+            --max-workers=2 \
+            --no-daemon --console=plain --stacktrace
 
       - name: Verify APK signature and generate release manifest
         env:
