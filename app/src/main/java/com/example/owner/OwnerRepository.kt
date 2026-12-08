@@ -8,7 +8,6 @@ import com.example.core.security.OperationType
 import com.example.core.security.SecurityUtils
 import com.example.core.security.handleFirestoreError
 import com.example.data.models.OwnerAnalyticsSummary
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -46,42 +45,13 @@ data class OwnerDashboardData(
 
 class OwnerRepository(
     private val firestore: FirebaseFirestore? = null,
-    private val auth: FirebaseAuth? = null,
     private val analyticsApi: OwnerAnalyticsApiService,
     private val preferencesRepository: UserPreferencesRepository
 ) {
-    /**
-     * Checks server-enforced owner authorization.
-     * Security is strictly enforced by Firestore Security Rules (`isAdmin()`) and/or backend JWT verification.
-     * Ordinary users receive PERMISSION_DENIED on the backend and never pass this check.
-     */
-    suspend fun verifyOwnerAuthorization(): Boolean {
-        val db = firestore ?: return false
-        auth?.currentUser ?: return false
-        return try {
-            // Query owner-restricted collection directly; Firestore rules enforce isAdmin() on the server.
-            db.collection("owner_analytics_summary")
-                .limit(1)
-                .get()
-                .await()
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: FirebaseFirestoreException) {
-            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                handleFirestoreError(e, OperationType.LIST, "owner_analytics_summary")
-            }
-            false
-        } catch (_: Exception) {
-            false
-        }
-    }
+    suspend fun verifyOwnerAuthorization(): Boolean = false
 
     suspend fun fetchLatestPublishedRelease(): Result<PublishedReleaseInfo?> {
-        val db = firestore
-        if (auth?.currentUser == null || db == null) {
-            return Result.failure(IllegalStateException("Owner authentication required."))
-        }
+        val db = firestore ?: return Result.failure(IllegalStateException("Cloud database not configured."))
         return try {
             val snap = db.collection("app_releases")
                 .document("latest")
@@ -116,6 +86,7 @@ class OwnerRepository(
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun publishAppRelease(
         versionCode: Long,
         versionName: String,
@@ -125,10 +96,20 @@ class OwnerRepository(
         mandatory: Boolean,
         releaseNotes: String
     ): Result<PublishedReleaseInfo> {
-        val db = firestore
-        if (auth?.currentUser == null || db == null) {
-            return Result.failure(IllegalStateException("Owner authentication required."))
-        }
+        return Result.failure(IllegalStateException("Owner authentication is disabled in no-login builds."))
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    private suspend fun publishAppReleaseLegacy(
+        versionCode: Long,
+        versionName: String,
+        minimumSupportedVersion: Long,
+        apkUrl: String,
+        sha256: String,
+        mandatory: Boolean,
+        releaseNotes: String
+    ): Result<PublishedReleaseInfo> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Owner authentication required."))
         val cleanName = versionName.trim()
         val safeUrl = SecurityUtils.sanitizeHttpsUrl(apkUrl)
         val cleanSha = sha256.trim().lowercase()
@@ -188,52 +169,8 @@ class OwnerRepository(
     }
 
     suspend fun fetchOwnerAnalytics(rangeDays: Int): Result<OwnerDashboardData> {
-        val user = auth?.currentUser
-            ?: return Result.failure(IllegalStateException("Owner authentication required."))
-
-        val prefs = preferencesRepository.preferencesFlow.first()
-        val backendUrl = SecurityUtils.sanitizeHttpsUrl(prefs.analyticsBackendUrl)
-
-        // 1. Prefer dedicated HTTPS Analytics Backend if configured
-        if (backendUrl != null) {
-            return try {
-                val idToken = user.getIdToken(false).await().token
-                    ?: return Result.failure(IllegalStateException("Unable to obtain authentication token."))
-                val url = backendUrl.trimEnd('/') + "/api/v1/owner/analytics"
-                val response = analyticsApi.fetchOwnerAnalytics(
-                    url = url,
-                    bearerToken = "Bearer $idToken",
-                    rangeDays = rangeDays
-                )
-                Result.success(
-                    OwnerDashboardData(
-                        activeUsers24h = response.activeUsers24h.toLong(),
-                        activeUsers30d = response.activeUsers30d.toLong(),
-                        totalInstallations = response.totalInstallations.toLong(),
-                        totalApkDownloads = response.totalApkDownloads.toLong(),
-                        totalMediaDownloads = response.totalMediaDownloads.toLong(),
-                        dailyTrend = response.dailyTrend,
-                        monthlyTrend = response.monthlyTrend,
-                        sourceLabel = "HTTPS Analytics Backend",
-                        lastUpdatedLabel = response.updatedAtIso.ifBlank {
-                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
-                        }
-                    )
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(
-                    IllegalStateException(
-                        "Analytics backend unavailable: ${e.localizedMessage ?: "Connection failed"}"
-                    )
-                )
-            }
-        }
-
-        // 2. Fallback to live Firestore owner-only collections (never fabricated!)
         val db = firestore
-            ?: return Result.failure(IllegalStateException("Cloud database not configured."))
+            ?: return Result.failure(IllegalStateException("Owner authentication is disabled in no-login builds."))
         return try {
             val summarySnap = db.collection("owner_analytics_summary")
                 .document("overview")

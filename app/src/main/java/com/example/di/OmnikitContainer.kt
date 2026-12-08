@@ -10,10 +10,7 @@ import com.example.core.preferences.UserPreferencesRepository
 import com.example.data.repository.OmnikitRepository
 import com.example.owner.OwnerRepository
 import com.example.updater.ApkUpdateManager
-import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class OmnikitContainer(private val appContext: Context) {
@@ -45,24 +42,16 @@ class OmnikitContainer(private val appContext: Context) {
         }.getOrNull()
     }
 
-    val auth: FirebaseAuth? by lazy {
-        ensureFirebaseApp() ?: return@lazy null
-        runCatching { Firebase.auth }.getOrNull()
-    }
-
     val omnikitRepository: OmnikitRepository by lazy {
         OmnikitRepository(
             dao = database.omnikitDao(),
-            firestore = firestore,
-            auth = auth
+            firestore = firestore
         )
     }
 
     val analyticsTracker: AnalyticsTracker by lazy {
         AnalyticsTracker(
             preferencesRepository = preferencesRepository,
-            firestore = firestore,
-            auth = auth,
             analyticsApi = NetworkClients.ownerAnalyticsApi
         )
     }
@@ -70,7 +59,6 @@ class OmnikitContainer(private val appContext: Context) {
     val ownerRepository: OwnerRepository by lazy {
         OwnerRepository(
             firestore = firestore,
-            auth = auth,
             analyticsApi = NetworkClients.ownerAnalyticsApi,
             preferencesRepository = preferencesRepository
         )

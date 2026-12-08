@@ -6,12 +6,12 @@ on:
       version_code:
         description: "Integer versionCode (increment for every update: 1, 2, 3...)"
         required: true
-        default: "4"
+        default: "10"
         type: string
       version_name:
         description: "Version name (e.g. 1.0.0, 1.0.1)"
         required: true
-        default: "1.0.3"
+        default: "1.0.4"
         type: string
       release_notes:
         description: "Release notes (separate items with |)"
@@ -148,7 +148,10 @@ jobs:
             exit 1
           fi
 
-          "$ZIPALIGN" -P 16 -f 4 "$APK_SRC" aligned-release.apk
+          cp "$APK_SRC" unsigned-work.apk
+          zip -qd unsigned-work.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" >/dev/null 2>&1 || true
+          "$ZIPALIGN" -P 16 -f 4 unsigned-work.apk aligned-release.apk
+          rm -f unsigned-work.apk
           "$APKSIGNER" sign \
             --ks my-upload-key.jks \
             --ks-key-alias upload \
@@ -167,7 +170,7 @@ jobs:
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v1 scheme (JAR signing): true"
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
-          "$APKSIGNER" verify --min-sdk-version 26 --max-sdk-version 35 -Werr "$APK_OUT"
+          "$APKSIGNER" verify --min-sdk-version 26 --max-sdk-version 36 -Werr "$APK_OUT"
           "$ZIPALIGN" -c -P 16 -v 4 "$APK_OUT" >/dev/null
           unzip -tq "$APK_OUT"
           AAPT2=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)

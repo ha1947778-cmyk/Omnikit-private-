@@ -5,15 +5,9 @@ import com.example.BuildConfig
 import com.example.core.network.AnalyticsEventPayload
 import com.example.core.network.OwnerAnalyticsApiService
 import com.example.core.preferences.UserPreferencesRepository
-import com.example.core.security.OperationType
 import com.example.core.security.SecurityUtils
-import com.example.core.security.handleFirestoreError
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -22,8 +16,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class AnalyticsTracker(
     private val preferencesRepository: UserPreferencesRepository,
-    private val firestore: FirebaseFirestore? = null,
-    private val auth: FirebaseAuth? = null,
     private val analyticsApi: OwnerAnalyticsApiService
 ) {
     private val sentDeduplicationKeys = ConcurrentHashMap<String, Long>()
@@ -64,26 +56,6 @@ class AnalyticsTracker(
             } catch (e: Exception) {
                 Log.w("OmnikitAnalytics", "HTTPS analytics endpoint unreachable: ${e.message}")
             }
-        }
-
-        // 2. Authenticated Firestore telemetry event (only when user is signed in)
-        val uid = auth?.currentUser?.uid ?: return
-        val db = firestore ?: return
-        val eventId = "evt_${System.currentTimeMillis()}_${installId.takeLast(8)}"
-        val path = "telemetry_events/$eventId"
-        try {
-            val payload = mapOf(
-                "userId" to uid,
-                "installId" to installId.take(64),
-                "eventType" to eventType,
-                "appVersionCode" to BuildConfig.VERSION_CODE,
-                "createdAt" to FieldValue.serverTimestamp()
-            )
-            db.collection("telemetry_events").document(eventId).set(payload).await()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
         }
     }
 }

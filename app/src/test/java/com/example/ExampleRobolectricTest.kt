@@ -40,7 +40,6 @@ import com.example.ui.theme.OmnikitTheme
 import com.example.updater.ApkUpdateManager
 import com.example.updater.ManifestValidator
 import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -227,12 +226,8 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefsRepo = UserPreferencesRepository(context)
         val updateManager = ApkUpdateManager(context, OkHttpClient())
-        val app = FirebaseApp.getApps(context).firstOrNull()
-            ?: runCatching { FirebaseApp.initializeApp(context) }.getOrNull()
         val tracker = com.example.analytics.AnalyticsTracker(
             preferencesRepository = prefsRepo,
-            firestore = app?.let { FirebaseFirestore.getInstance(it) },
-            auth = app?.let { FirebaseAuth.getInstance(it) },
             analyticsApi = com.example.core.network.NetworkClients.ownerAnalyticsApi
         )
         assertTrue(tracker.shouldSendEvent("session_start", nowMillis = 1_000L))
@@ -316,8 +311,7 @@ class ExampleRobolectricTest {
             ?: runCatching { FirebaseApp.initializeApp(context) }.getOrNull()
         val repo = OmnikitRepository(
             dao = db.omnikitDao(),
-            firestore = app?.let { FirebaseFirestore.getInstance(it) },
-            auth = app?.let { FirebaseAuth.getInstance(it) }
+            firestore = app?.let { FirebaseFirestore.getInstance(it) }
         )
         val vm = DownloaderViewModel(repository = repo)
 

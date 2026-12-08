@@ -15,10 +15,10 @@ android {
   defaultConfig {
     val propVersionCode = (project.findProperty("OMNIKIT_VERSION_CODE") as? String)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
       ?: System.getenv("OMNIKIT_VERSION_CODE")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
-      ?: 1
+      ?: 10
     val propVersionName = (project.findProperty("OMNIKIT_VERSION_NAME") as? String)?.trim()?.takeIf { it.isNotEmpty() }
       ?: System.getenv("OMNIKIT_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
-      ?: "1.0.0"
+      ?: "1.0.4"
     val manifestUrl = (project.findProperty("OMNIKIT_UPDATE_MANIFEST_URL") as? String)?.trim()
       ?: System.getenv("OMNIKIT_UPDATE_MANIFEST_URL")?.trim()
       ?: ""
@@ -115,7 +115,8 @@ android {
         "META-INF/AL2.0",
         "META-INF/LGPL2.1",
         "META-INF/androidx/**",
-        "META-INF/version-control-info.textproto"
+        "META-INF/version-control-info.textproto",
+        "META-INF/com/android/build/gradle/app-metadata.properties"
       )
     }
   }
@@ -282,7 +283,7 @@ dependencies {
   implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
-  implementation(libs.firebase.auth)
+  // implementation(libs.firebase.auth)
   // implementation(libs.androidx.credentials)
   // implementation(libs.androidx.credentials.play.services)
   // implementation(libs.googleid)

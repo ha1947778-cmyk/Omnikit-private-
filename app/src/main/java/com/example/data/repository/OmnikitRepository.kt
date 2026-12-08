@@ -11,7 +11,6 @@ import com.example.core.security.handleFirestoreError
 import com.example.data.models.OmnikitTool
 import com.example.data.models.ToolCatalog
 import com.example.data.models.UserBookmark
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -28,8 +27,7 @@ import java.util.concurrent.TimeUnit
 
 class OmnikitRepository(
     private val dao: OmnikitDao,
-    private val firestore: FirebaseFirestore? = null,
-    private val auth: FirebaseAuth? = null
+    private val firestore: FirebaseFirestore? = null
 ) {
     fun observeDownloads(): Flow<List<DownloadRecordEntity>> = dao.observeDownloads()
     fun observeToolUsage(): Flow<List<ToolUsageEntity>> = dao.observeToolUsage()
@@ -71,10 +69,8 @@ class OmnikitRepository(
     suspend fun toggleFavourite(tool: OmnikitTool, currentlyFavourite: Boolean) {
         if (currentlyFavourite) {
             dao.removeFavourite(tool.id)
-            syncRemoveBookmarkFromCloud(tool.id)
         } else {
             dao.upsertFavourite(FavouriteToolEntity(toolId = tool.id))
-            syncSaveBookmarkToCloud(tool)
         }
     }
 
@@ -155,57 +151,12 @@ class OmnikitRepository(
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
+                    if (exceptionToLog != null) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
                 }
         )
-    }
-
-    private suspend fun syncSaveBookmarkToCloud(tool: OmnikitTool): Result<Unit> {
-        val uid = auth?.currentUser?.uid ?: return Result.success(Unit)
-        val db = firestore ?: return Result.success(Unit)
-        val docId = "bm_${tool.id}"
-        val path = "users/$uid/bookmarks/$docId"
-        return try {
-            val payload = mapOf(
-                "userId" to uid,
-                "toolId" to tool.id.take(64),
-                "label" to tool.titleEn.take(80),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            db.collection("users").document(uid)
-                .collection("bookmarks").document(docId)
-                .set(payload)
-                .await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
-
-    private suspend fun syncRemoveBookmarkFromCloud(toolId: String): Result<Unit> {
-        val uid = auth?.currentUser?.uid ?: return Result.success(Unit)
-        val db = firestore ?: return Result.success(Unit)
-        val docId = "bm_$toolId"
-        val path = "users/$uid/bookmarks/$docId"
-        return try {
-            db.collection("users").document(uid)
-                .collection("bookmarks").document(docId)
-                .delete()
-                .await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
     }
 
     fun getToolById(toolId: String): OmnikitTool? = ToolCatalog.allTools.find { it.id == toolId }
