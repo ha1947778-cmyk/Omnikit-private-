@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -29,6 +31,9 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 data class UpdateManifest(
     val versionCode: Long,
@@ -265,6 +270,38 @@ class ApkUpdateManager(
         }
     }
 
+    private fun isNetworkConnected(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun formatNetworkFailure(url: String, error: Exception, prefix: String): String {
+        val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty().ifBlank { "server" }
+        return when (error) {
+            is UnknownHostException -> {
+                if (!isNetworkConnected()) {
+                    "No internet connection. Turn on Wi-Fi or Mobile Data and allow network access for Omnikit."
+                } else {
+                    "Cannot resolve host \"$host\". Check your internet connection, disable Private DNS/VPN, or allow data access for Omnikit."
+                }
+            }
+            is SocketTimeoutException -> {
+                "Connection to \"$host\" timed out. Check your internet speed and try again."
+            }
+            is SSLHandshakeException -> {
+                "Secure HTTPS connection to \"$host\" failed. Verify your phone date & time and network."
+            }
+            else -> "$prefix: ${error.localizedMessage ?: "Connection failed"}"
+        }
+    }
+
     suspend fun checkForUpdate(
         manifestUrl: String,
         pinnedPublicKeyPem: String? = null
@@ -275,8 +312,18 @@ class ApkUpdateManager(
             )
 
         try {
-            val request = Request.Builder().url(safeUrl).get().build()
+            val request = Request.Builder()
+                .url(safeUrl)
+                .header("User-Agent", "Omnikit/${BuildConfig.VERSION_NAME}")
+                .header("Accept", "application/json")
+                .get()
+                .build()
             okHttpClient.newCall(request).execute().use { response ->
+                if (response.code == 401 || response.code == 403 || response.code == 404) {
+                    return@withContext UpdateCheckResult.Error(
+                        "Update release not accessible (HTTP ${response.code}). If your GitHub repo is Private, publish releases to a Public repository so updates can be fetched without login."
+                    )
+                }
                 if (!response.isSuccessful) {
                     return@withContext UpdateCheckResult.Error(
                         "Update server returned HTTP ${response.code}."
@@ -305,7 +352,9 @@ class ApkUpdateManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            UpdateCheckResult.Error("Network error while checking updates: ${e.localizedMessage ?: "Connection failed"}")
+            UpdateCheckResult.Error(
+                formatNetworkFailure(safeUrl, e, "Network error while checking updates")
+            )
         }
     }
 
@@ -319,7 +368,11 @@ class ApkUpdateManager(
         val targetFile = File(updatesDir, "Omnikit-v${manifest.versionName}.apk")
 
         try {
-            val request = Request.Builder().url(manifest.apkUrl).get().build()
+            val request = Request.Builder()
+                .url(manifest.apkUrl)
+                .header("User-Agent", "Omnikit/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (response.code == 410 || response.code == 404 || response.code == 403) {
                     return@withContext UpdateDownloadProgress.Error("Download link expired or unavailable (HTTP ${response.code}).")
@@ -387,7 +440,7 @@ class ApkUpdateManager(
         } catch (e: Exception) {
             targetFile.delete()
             UpdateDownloadProgress.Error(
-                "Update download interrupted: ${e.localizedMessage ?: "Network failure"}"
+                formatNetworkFailure(manifest.apkUrl, e, "Update download interrupted")
             )
         }
     }

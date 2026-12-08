@@ -28,29 +28,24 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,35 +70,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.core.security.GoogleAuthHelper
 import com.example.core.utils.FormatUtils
 import com.example.features.downloader.MediaDownloaderEngine
 import com.example.features.downloader.providers.MediaPlatform
 import com.example.updater.UpdateManifest
-import com.google.firebase.auth.FirebaseUser
 
 @Composable
 fun DownloaderHomeScreen(
-    currentUser: FirebaseUser?,
-    isOwnerAuthorized: Boolean,
-    onAuthChanged: () -> Unit,
-    onOpenOwnerConsole: () -> Unit,
     onStartDownload: (String) -> Unit,
     modifier: Modifier = Modifier,
     pendingUpdate: UpdateManifest? = null,
     onOpenUpdate: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var urlInput by rememberSaveable { mutableStateOf("") }
     var submittedError by remember { mutableStateOf<String?>(null) }
-    var showAccountDialog by remember { mutableStateOf(false) }
-    var isSigningIn by remember { mutableStateOf(false) }
-    var authError by remember { mutableStateOf<String?>(null) }
     var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
 
     val validation = remember(urlInput) {
@@ -142,47 +125,6 @@ fun DownloaderHomeScreen(
         }
     }
 
-    if (showAccountDialog) {
-        AccountDialog(
-            currentUser = currentUser,
-            isOwnerAuthorized = isOwnerAuthorized,
-            isSigningIn = isSigningIn,
-            authError = authError,
-            onSignIn = {
-                isSigningIn = true
-                authError = null
-                GoogleAuthHelper.onGoogleSignInClicked(
-                    context = context,
-                    credentialManager = credentialManager,
-                    scope = scope,
-                    onAuthSuccess = {
-                        isSigningIn = false
-                        onAuthChanged()
-                    },
-                    onAuthError = { err ->
-                        isSigningIn = false
-                        authError = err
-                    },
-                    onAuthCancelled = { isSigningIn = false }
-                )
-            },
-            onSignOut = {
-                GoogleAuthHelper.signOut(credentialManager, scope) {
-                    onAuthChanged()
-                    showAccountDialog = false
-                }
-            },
-            onOpenOwnerConsole = {
-                showAccountDialog = false
-                onOpenOwnerConsole()
-            },
-            onDismiss = {
-                authError = null
-                showAccountDialog = false
-            }
-        )
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -190,13 +132,13 @@ fun DownloaderHomeScreen(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Minimal Top Header: App Logo + Omnikit + Google Account Icon
+        // Minimal Top Header: App Logo + Omnikit
         Row(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.Start
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
@@ -214,32 +156,6 @@ fun DownloaderHomeScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                border = BorderStroke(
-                    1.dp,
-                    if (currentUser != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                )
-            ) {
-                IconButton(
-                    onClick = { showAccountDialog = true },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("home_account_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountCircle,
-                        contentDescription = stringResource(R.string.settings_account),
-                        tint = if (currentUser != null) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
             }
         }
 
@@ -576,75 +492,4 @@ private fun InstagramGlyph(modifier: Modifier = Modifier) {
             center = Offset(w * 0.72f, h * 0.28f)
         )
     }
-}
-
-@Composable
-private fun AccountDialog(
-    currentUser: FirebaseUser?,
-    isOwnerAuthorized: Boolean,
-    isSigningIn: Boolean,
-    authError: String?,
-    onSignIn: () -> Unit,
-    onSignOut: () -> Unit,
-    onOpenOwnerConsole: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_account)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (currentUser == null) {
-                    Text(
-                        text = "Continue as a guest or sign in with Google to link your account.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    if (!authError.isNullOrBlank()) {
-                        Text(
-                            text = authError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                } else {
-                    Text(
-                        text = currentUser.displayName?.takeIf { it.isNotBlank() } ?: "Google Account Connected",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (!currentUser.email.isNullOrBlank()) {
-                        Text(
-                            text = currentUser.email.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (isOwnerAuthorized) {
-                        OutlinedButton(
-                            onClick = onOpenOwnerConsole,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Owner Console")
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (currentUser == null) {
-                Button(enabled = !isSigningIn, onClick = onSignIn) {
-                    Text(if (isSigningIn) "Signing in..." else stringResource(R.string.action_sign_in_google))
-                }
-            } else {
-                OutlinedButton(onClick = onSignOut) {
-                    Text(stringResource(R.string.action_sign_out))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
-            }
-        }
-    )
 }

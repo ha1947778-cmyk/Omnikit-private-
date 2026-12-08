@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
@@ -33,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,7 +52,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -64,32 +60,26 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.core.preferences.ThemeMode
 import com.example.core.preferences.UserPreferences
-import com.example.core.security.GoogleAuthHelper
 import com.example.core.utils.FormatUtils
 import com.example.ui.components.ErrorBanner
-import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
-    currentUser: FirebaseUser?,
     settingsViewModel: SettingsViewModel,
     onSetThemeMode: (ThemeMode) -> Unit,
-    onAuthChanged: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val updateState by settingsViewModel.updateState.collectAsStateWithLifecycle()
 
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
-    var isSigningIn by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -116,25 +106,6 @@ fun SettingsScreen(
                         snackbarHostState.showSnackbar("Enable 'Install unknown apps' for Omnikit in Android Settings.")
                     }
                 }
-            },
-            onRequestSignIn = {
-                settingsViewModel.dismissUpdateDialog()
-                isSigningIn = true
-                GoogleAuthHelper.onGoogleSignInClicked(
-                    context = context,
-                    credentialManager = credentialManager,
-                    scope = scope,
-                    onAuthSuccess = {
-                        isSigningIn = false
-                        onAuthChanged()
-                        settingsViewModel.checkForUpdatesManually()
-                    },
-                    onAuthError = { err ->
-                        isSigningIn = false
-                        scope.launch { snackbarHostState.showSnackbar(err) }
-                    },
-                    onAuthCancelled = { isSigningIn = false }
-                )
             },
             onDismiss = { settingsViewModel.dismissUpdateDialog() }
         )
@@ -257,89 +228,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 2. Google Account
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_account_card")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = if (currentUser != null) Icons.Rounded.CloudDone else Icons.Rounded.AccountCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.settings_account),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = currentUser?.email?.takeIf { it.isNotBlank() }
-                                            ?: "Guest mode · Optional Google Sign-In",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            if (currentUser == null) {
-                                Button(
-                                    enabled = !isSigningIn,
-                                    onClick = {
-                                        isSigningIn = true
-                                        GoogleAuthHelper.onGoogleSignInClicked(
-                                            context = context,
-                                            credentialManager = credentialManager,
-                                            scope = scope,
-                                            onAuthSuccess = {
-                                                isSigningIn = false
-                                                onAuthChanged()
-                                                scope.launch { snackbarHostState.showSnackbar("Signed in with Google.") }
-                                            },
-                                            onAuthError = { err ->
-                                                isSigningIn = false
-                                                scope.launch { snackbarHostState.showSnackbar(err) }
-                                            },
-                                            onAuthCancelled = { isSigningIn = false }
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("google_sign_in_button")
-                                ) {
-                                    Text(if (isSigningIn) "Signing in..." else stringResource(R.string.action_sign_in_google))
-                                }
-                            } else {
-                                OutlinedButton(
-                                    onClick = {
-                                        GoogleAuthHelper.signOut(credentialManager, scope) {
-                                            onAuthChanged()
-                                            scope.launch { snackbarHostState.showSnackbar("Signed out.") }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("google_sign_out_button")
-                                ) {
-                                    Text(stringResource(R.string.action_sign_out))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. Appearance (Dark / Light / System)
+                // 2. Appearance (Dark / Light / System)
                 item {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -498,7 +387,6 @@ fun UpdateStatusDialog(
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
     onOpenUnknownSources: () -> Unit,
-    onRequestSignIn: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -514,11 +402,6 @@ fun UpdateStatusDialog(
                     }
                     UpdateUiState.UpToDate -> {
                         Text("You are running the latest version of Omnikit (v${BuildConfig.VERSION_NAME}).")
-                    }
-                    UpdateUiState.SignInRequired -> {
-                        Text(
-                            "Sign in with your Google Account to receive automatic in-app update notifications and install releases directly inside Omnikit."
-                        )
                     }
                     is UpdateUiState.Available -> {
                         Text(
@@ -566,13 +449,6 @@ fun UpdateStatusDialog(
                 is UpdateUiState.Available -> {
                     Button(onClick = { onDownload(state.manifest) }) { Text("Update Now") }
                 }
-                UpdateUiState.SignInRequired -> {
-                    if (onRequestSignIn != null) {
-                        Button(onClick = onRequestSignIn) { Text(stringResource(R.string.action_sign_in_google)) }
-                    } else {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
-                    }
-                }
                 is UpdateUiState.ReadyToInstall -> {
                     if (state.needsPermission) {
                         Button(onClick = onOpenUnknownSources) { Text("Allow Permission") }
@@ -589,7 +465,7 @@ fun UpdateStatusDialog(
             }
         },
         dismissButton = {
-            if (state is UpdateUiState.Available || state is UpdateUiState.ReadyToInstall || state is UpdateUiState.SignInRequired) {
+            if (state is UpdateUiState.Available || state is UpdateUiState.ReadyToInstall) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
             }
         }

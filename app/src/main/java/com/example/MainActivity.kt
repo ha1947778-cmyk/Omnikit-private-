@@ -66,10 +66,7 @@ class MainActivity : ComponentActivity() {
                             repository = container.omnikitRepository,
                             preferencesRepository = container.preferencesRepository,
                             analyticsTracker = container.analyticsTracker,
-                            ownerRepository = container.ownerRepository,
-                            auth = container.auth,
                             apkUpdateManager = container.apkUpdateManager,
-                            firestore = container.firestore,
                             appContext = applicationContext
                         )
                     }

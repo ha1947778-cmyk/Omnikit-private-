@@ -28,7 +28,7 @@ private val privacySections = listOf(
     ),
     PolicySection(
         "2. Information We Collect",
-        "If you choose to sign in with Google, Omnikit receives your basic Google account identifier, display name, and email address via Firebase Authentication. For aggregate diagnostics, Omnikit generates a pseudonymous random installation identifier and counts non-personal app events (such as session starts, downloads, and app updates)."
+        "Omnikit works without requiring any account or login. For aggregate diagnostics, Omnikit generates a pseudonymous random installation identifier and counts non-personal app events (such as session starts, downloads, and app updates)."
     ),
     PolicySection(
         "3. Information We Do Not Collect",
@@ -47,8 +47,8 @@ private val privacySections = listOf(
         "The Calculator runs entirely on your device without network access. Currency Exchange queries public European Central Bank reference rates from the Frankfurter API and caches recent rate tables locally for offline availability."
     ),
     PolicySection(
-        "7. Google Sign-In & Firebase Services",
-        "You can use Omnikit as a guest without signing in. Optional Google Sign-In uses Android Credential Manager and Firebase Authentication. Firebase Cloud Firestore and Firebase App Check are used for authenticated account sync and request integrity protection."
+        "7. Local-First & Firebase Integrity Services",
+        "Omnikit operates locally on your device without requiring an account. Download history, tool usage, and preferences are saved locally via Android Room and DataStore, while Firebase App Check protects service integrity."
     ),
     PolicySection(
         "8. Analytics & Telemetry",
@@ -60,15 +60,15 @@ private val privacySections = listOf(
     ),
     PolicySection(
         "10. App Permissions",
-        "Omnikit requests only minimal permissions: Internet and Network State for media downloads, currency rates, sign-in, and updates; optional Notification permission (Android 13+) for download completion alerts; and Request Install Packages only when you confirm an update installation."
+        "Omnikit requests only minimal permissions: Internet and Network State for media downloads, currency rates, and updates; optional Notification permission (Android 13+) for download completion alerts; and Request Install Packages only when you confirm an update installation."
     ),
     PolicySection(
         "11. Third-Party Services & Sharing",
-        "Omnikit does not sell or rent personal data. Network requests are sent only to the media host you request, the Frankfurter ECB currency endpoint, Google/Firebase services, and configured HTTPS release/analytics endpoints."
+        "Omnikit does not sell or rent personal data. Network requests are sent only to the media host you request, the Frankfurter ECB currency endpoint, and configured HTTPS release/analytics endpoints."
     ),
     PolicySection(
         "12. Data Retention & Deletion",
-        "Local preferences and cached exchange rates remain on your device until you clear app storage or uninstall Omnikit. Signed-in users may sign out at any time or request deletion of account-linked cloud records via our support email."
+        "Local preferences and cached exchange rates remain on your device until you clear app storage or uninstall Omnikit."
     ),
     PolicySection(
         "13. Security Measures",
@@ -80,7 +80,7 @@ private val privacySections = listOf(
     ),
     PolicySection(
         "15. Your Choices & Rights",
-        "You may use Omnikit without an account, decline optional notification permissions without blocking downloads, switch between Dark, Light, and System themes, and sign out of your Google account at any time."
+        "You can use all features of Omnikit without an account, decline optional notification permissions without blocking downloads, and switch between Dark, Light, and System themes at any time."
     ),
     PolicySection(
         "16. Changes to This Policy",
@@ -88,7 +88,7 @@ private val privacySections = listOf(
     ),
     PolicySection(
         "17. Contact Information",
-        "For privacy questions, support, or deletion requests, contact us at ha1947778@gmail.com."
+        "For privacy questions, support, or feedback, contact us at ha1947778@gmail.com."
     )
 )
 

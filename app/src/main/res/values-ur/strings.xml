@@ -21,7 +21,6 @@
     <!-- Settings -->
     <string name="settings_title">سیٹنگز</string>
     <string name="settings_updates">اپڈیٹس چیک کریں</string>
-    <string name="settings_account">گوگل اکاؤنٹ</string>
     <string name="settings_appearance">تھیم</string>
     <string name="theme_system">سسٹم</string>
     <string name="theme_light">لائٹ</string>
@@ -39,6 +38,4 @@
     <string name="action_close">بند کریں</string>
     <string name="action_paste">پیسٹ</string>
     <string name="action_open">کھولیں</string>
-    <string name="action_sign_in_google">گوگل کے ساتھ سائن ان کریں</string>
-    <string name="action_sign_out">سائن آؤٹ</string>
 </resources>

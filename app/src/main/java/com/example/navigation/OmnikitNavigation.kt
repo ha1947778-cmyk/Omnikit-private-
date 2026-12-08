@@ -29,9 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -39,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -54,7 +51,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.core.network.NetworkClients
-import com.example.core.security.GoogleAuthHelper
 import com.example.data.models.OmnikitRoutes
 import com.example.di.OmnikitContainer
 import com.example.features.downloader.DownloaderViewModel
@@ -68,8 +64,6 @@ import com.example.features.utilities.CalculatorScreen
 import com.example.features.utilities.CurrencyExchangeScreen
 import com.example.features.utilities.CurrencyViewModel
 import com.example.features.utilities.ToolsScreen
-import com.example.owner.OwnerDashboardScreen
-import com.example.owner.OwnerDashboardViewModel
 import com.example.ui.MainViewModel
 
 private data class BottomNavDest(
@@ -95,16 +89,12 @@ fun OmnikitAppRoot(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
     val preferences by mainViewModel.preferences.collectAsStateWithLifecycle()
-    val currentUser by mainViewModel.currentUser.collectAsStateWithLifecycle()
-    val isOwnerAuthorized by mainViewModel.isOwnerAuthorized.collectAsStateWithLifecycle()
     val pendingUpdate by mainViewModel.pendingUpdate.collectAsStateWithLifecycle()
 
     val downloaderViewModel: DownloaderViewModel = viewModel(
@@ -128,9 +118,7 @@ fun OmnikitAppRoot(
                 SettingsViewModel(
                     updateManager = container.apkUpdateManager,
                     preferencesRepository = container.preferencesRepository,
-                    analyticsTracker = container.analyticsTracker,
-                    firestore = container.firestore,
-                    auth = container.auth
+                    analyticsTracker = container.analyticsTracker
                 )
             }
         }
@@ -164,20 +152,6 @@ fun OmnikitAppRoot(
                 runCatching {
                     context.startActivity(settingsViewModel.openUnknownSourcesSettingsIntent())
                 }
-            },
-            onRequestSignIn = {
-                settingsViewModel.dismissUpdateDialog()
-                GoogleAuthHelper.onGoogleSignInClicked(
-                    context = context,
-                    credentialManager = credentialManager,
-                    scope = scope,
-                    onAuthSuccess = {
-                        mainViewModel.refreshOwnerStatus()
-                        settingsViewModel.checkForUpdatesManually()
-                    },
-                    onAuthError = {},
-                    onAuthCancelled = {}
-                )
             },
             onDismiss = { settingsViewModel.dismissUpdateDialog() }
         )
@@ -277,16 +251,6 @@ fun OmnikitAppRoot(
                     ) {
                         composable(OmnikitRoutes.HOME) {
                             DownloaderHomeScreen(
-                                currentUser = currentUser,
-                                isOwnerAuthorized = isOwnerAuthorized,
-                                onAuthChanged = mainViewModel::refreshOwnerStatus,
-                                onOpenOwnerConsole = {
-                                    if (currentUser != null && isOwnerAuthorized) {
-                                        navController.navigate(OmnikitRoutes.OWNER_DASHBOARD) {
-                                            launchSingleTop = true
-                                        }
-                                    }
-                                },
                                 onStartDownload = { url ->
                                     if (downloaderViewModel.resolveForPreview(url)) {
                                         navController.navigate(OmnikitRoutes.DOWNLOAD_PREVIEW) {
@@ -332,34 +296,9 @@ fun OmnikitAppRoot(
                         composable(OmnikitRoutes.SETTINGS) {
                             SettingsScreen(
                                 preferences = preferences,
-                                currentUser = currentUser,
                                 settingsViewModel = settingsViewModel,
-                                onSetThemeMode = mainViewModel::setThemeMode,
-                                onAuthChanged = mainViewModel::refreshOwnerStatus
+                                onSetThemeMode = mainViewModel::setThemeMode
                             )
-                        }
-
-                        composable(OmnikitRoutes.OWNER_DASHBOARD) {
-                            val activeOwner = currentUser
-                            if (activeOwner == null || !isOwnerAuthorized) {
-                                LaunchedEffect(Unit) {
-                                    navController.popBackStack()
-                                }
-                            } else {
-                                key(activeOwner.uid) {
-                                    val ownerVm: OwnerDashboardViewModel = viewModel(
-                                        key = activeOwner.uid,
-                                        factory = viewModelFactory {
-                                            initializer { OwnerDashboardViewModel(container.ownerRepository) }
-                                        }
-                                    )
-                                    OwnerDashboardScreen(
-                                        viewModel = ownerVm,
-                                        ownerEmail = activeOwner.email.orEmpty(),
-                                        onBack = { navController.popBackStack() }
-                                    )
-                                }
-                            }
                         }
                     }
                 }

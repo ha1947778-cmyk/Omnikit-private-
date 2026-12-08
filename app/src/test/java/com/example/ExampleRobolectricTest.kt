@@ -171,14 +171,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun downloaderHomeScreen_showsMinimalDownloaderWithoutRemovedSlogansOrButtons() {
+    fun downloaderHomeScreen_showsMinimalDownloaderWithoutGoogleLoginOrRemovedButtons() {
         composeRule.setContent {
             OmnikitTheme(darkTheme = true) {
                 DownloaderHomeScreen(
-                    currentUser = null,
-                    isOwnerAuthorized = false,
-                    onAuthChanged = {},
-                    onOpenOwnerConsole = {},
                     onStartDownload = {}
                 )
             }
@@ -189,9 +185,10 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("home_platform_icons").assertIsDisplayed()
         composeRule.onNodeWithTag("downloader_url_input").assertIsDisplayed()
         composeRule.onNodeWithTag("downloader_start_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_account_button").assertIsDisplayed()
 
-        // Ensure removed branding & controls do not appear
+        // Ensure Google Login & removed branding/controls do not appear
+        composeRule.onNodeWithTag("home_account_button").assertDoesNotExist()
+        composeRule.onNodeWithText("Sign in with Google").assertDoesNotExist()
         composeRule.onNodeWithText("Everything. One App.").assertDoesNotExist()
         composeRule.onNodeWithText("Made with ❤️").assertDoesNotExist()
         composeRule.onNodeWithText("Inspect").assertDoesNotExist()
@@ -215,10 +212,6 @@ class ExampleRobolectricTest {
         composeRule.setContent {
             OmnikitTheme(darkTheme = true) {
                 DownloaderHomeScreen(
-                    currentUser = null,
-                    isOwnerAuthorized = false,
-                    onAuthChanged = {},
-                    onOpenOwnerConsole = {},
                     onStartDownload = {},
                     pendingUpdate = pending,
                     onOpenUpdate = { clicked = true }
@@ -255,18 +248,17 @@ class ExampleRobolectricTest {
             OmnikitTheme(darkTheme = true) {
                 SettingsScreen(
                     preferences = UserPreferences(),
-                    currentUser = null,
                     settingsViewModel = settingsVm,
-                    onSetThemeMode = {},
-                    onAuthChanged = {}
+                    onSetThemeMode = {}
                 )
             }
         }
 
-        // Owner dashboard entry must never appear in Settings
+        // Owner dashboard & Google login must never appear in Settings
         composeRule.onNodeWithTag("owner_dashboard_entry").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_account_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
         composeRule.onNodeWithTag("check_updates_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("google_sign_in_button").assertIsDisplayed()
 
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_privacy_policy_row"))
         composeRule.onNodeWithTag("settings_privacy_policy_row").performClick()
@@ -281,6 +273,37 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("settings_support_row").performClick()
         composeRule.onNodeWithText("Email: ha1947778@gmail.com").assertIsDisplayed()
         composeRule.onNodeWithText("com.aistudio.omnikit.vqmzrt", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun apkUpdateManager_handlesHttp404AndUnknownHostWithClearMessages() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val client404 = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(404)
+                    .message("Not Found")
+                    .body("".toResponseBody(null))
+                    .build()
+            }
+            .build()
+        val mgr404 = ApkUpdateManager(context, client404)
+        val res404 = mgr404.checkForUpdate("https://github.com/example/private/releases/latest/download/latest.json")
+        assertTrue(res404 is com.example.updater.UpdateCheckResult.Error)
+        assertTrue((res404 as com.example.updater.UpdateCheckResult.Error).message.contains("Public repository"))
+
+        val clientDns = OkHttpClient.Builder()
+            .addInterceptor {
+                throw java.net.UnknownHostException("Unable to resolve host \"github.com\"")
+            }
+            .build()
+        val mgrDns = ApkUpdateManager(context, clientDns)
+        val resDns = mgrDns.checkForUpdate("https://github.com/example/repo/releases/latest/download/latest.json")
+        assertTrue(resDns is com.example.updater.UpdateCheckResult.Error)
+        val dnsMsg = (resDns as com.example.updater.UpdateCheckResult.Error).message
+        assertTrue(dnsMsg.contains("internet connection", ignoreCase = true) || dnsMsg.contains("resolve host", ignoreCase = true))
     }
 
     @Test

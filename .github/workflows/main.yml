@@ -6,12 +6,12 @@ on:
       version_code:
         description: "Integer versionCode (increment for every update: 1, 2, 3...)"
         required: true
-        default: "3"
+        default: "4"
         type: string
       version_name:
         description: "Version name (e.g. 1.0.0, 1.0.1)"
         required: true
-        default: "1.0.2"
+        default: "1.0.3"
         type: string
       release_notes:
         description: "Release notes (separate items with |)"
@@ -110,7 +110,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           OMNIKIT_SKIP_GRADLE_RESIGN: "true"
         run: |
-          MANIFEST_URL="https://github.com/${{ github.repository }}/releases/latest/download/latest.json"
+          MANIFEST_URL="${{ vars.OMNIKIT_UPDATE_MANIFEST_URL }}"
+          if [ -z "$MANIFEST_URL" ]; then
+            MANIFEST_URL="https://github.com/${{ github.repository }}/releases/latest/download/latest.json"
+          fi
           ./gradlew :app:assembleRelease \
             -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8 -Djava.awt.headless=true" \
             -POMNIKIT_VERSION_CODE="${{ inputs.version_code }}" \

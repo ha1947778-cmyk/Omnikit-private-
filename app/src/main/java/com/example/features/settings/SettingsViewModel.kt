@@ -10,8 +10,6 @@ import com.example.updater.ApkUpdateManager
 import com.example.updater.UpdateCheckResult
 import com.example.updater.UpdateDownloadProgress
 import com.example.updater.UpdateManifest
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +21,6 @@ sealed interface UpdateUiState {
     data object Idle : UpdateUiState
     data object Checking : UpdateUiState
     data object UpToDate : UpdateUiState
-    data object SignInRequired : UpdateUiState
     data class Available(val manifest: UpdateManifest) : UpdateUiState
     data class Downloading(val manifest: UpdateManifest, val bytesDownloaded: Long, val totalBytes: Long) : UpdateUiState
     data class ReadyToInstall(val manifest: UpdateManifest, val apkPath: String, val needsPermission: Boolean) : UpdateUiState
@@ -33,9 +30,7 @@ sealed interface UpdateUiState {
 class SettingsViewModel(
     private val updateManager: ApkUpdateManager,
     private val preferencesRepository: UserPreferencesRepository,
-    private val analyticsTracker: AnalyticsTracker,
-    private val firestore: FirebaseFirestore? = null,
-    private val auth: FirebaseAuth? = null
+    private val analyticsTracker: AnalyticsTracker
 ) : ViewModel() {
 
     private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
@@ -62,13 +57,10 @@ class SettingsViewModel(
             val manifestUrl = SecurityUtils.sanitizeHttpsUrl(prefs.updateManifestUrl)
                 ?: SecurityUtils.sanitizeHttpsUrl(BuildConfig.OMNIKIT_UPDATE_MANIFEST_URL)
 
-            val result = when {
-                manifestUrl != null -> updateManager.checkForUpdate(manifestUrl)
-                auth?.currentUser != null && firestore != null -> updateManager.checkForUpdateFromFirestore(firestore)
-                else -> {
-                    _updateState.value = UpdateUiState.SignInRequired
-                    return@launch
-                }
+            val result = if (manifestUrl != null) {
+                updateManager.checkForUpdate(manifestUrl)
+            } else {
+                UpdateCheckResult.Error("No update source URL is configured for this build.")
             }
 
             when (result) {
