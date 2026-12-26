@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -49,7 +50,8 @@ data class UserPreferences(
     val cachedRatesJson: String = "",
     val cachedRatesDate: String = "",
     val cachedRatesFetchedAt: Long = 0L,
-    val lastNotifiedUpdateVersionCode: Long = 0L
+    val lastNotifiedUpdateVersionCode: Long = 0L,
+    val batteryPromptShown: Boolean = false
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -68,6 +70,7 @@ class UserPreferencesRepository(private val context: Context) {
         val CACHED_RATES_DATE = stringPreferencesKey("cached_rates_date")
         val CACHED_RATES_FETCHED_AT = longPreferencesKey("cached_rates_fetched_at")
         val LAST_NOTIFIED_UPDATE_VERSION = longPreferencesKey("last_notified_update_version")
+        val BATTERY_PROMPT_SHOWN = booleanPreferencesKey("battery_prompt_shown")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
@@ -84,7 +87,8 @@ class UserPreferencesRepository(private val context: Context) {
             cachedRatesJson = prefs[Keys.CACHED_RATES_JSON].orEmpty(),
             cachedRatesDate = prefs[Keys.CACHED_RATES_DATE].orEmpty(),
             cachedRatesFetchedAt = prefs[Keys.CACHED_RATES_FETCHED_AT] ?: 0L,
-            lastNotifiedUpdateVersionCode = prefs[Keys.LAST_NOTIFIED_UPDATE_VERSION] ?: 0L
+            lastNotifiedUpdateVersionCode = prefs[Keys.LAST_NOTIFIED_UPDATE_VERSION] ?: 0L,
+            batteryPromptShown = prefs[Keys.BATTERY_PROMPT_SHOWN] ?: false
         )
     }
 
@@ -130,5 +134,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLastNotifiedUpdateVersionCode(versionCode: Long) {
         dataStore.edit { it[Keys.LAST_NOTIFIED_UPDATE_VERSION] = versionCode }
+    }
+
+    suspend fun setBatteryPromptShown(shown: Boolean) {
+        dataStore.edit { it[Keys.BATTERY_PROMPT_SHOWN] = shown }
     }
 }

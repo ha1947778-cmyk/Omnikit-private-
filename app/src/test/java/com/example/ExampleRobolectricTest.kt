@@ -745,4 +745,53 @@ class MainActivityNavigationRobolectricTest {
         assertEquals(validSha, manifest.sha256)
         assertTrue(com.example.updater.ManifestValidator.isUpdateAvailable(manifest, 1L))
     }
+
+    @Test
+    fun manifestValidator_selectsMatchingAbiWithUniversalFallback() {
+        val sha = "a".repeat(64)
+        val json = """
+            {
+              "versionCode": 11,
+              "versionName": "1.0.5",
+              "minimumSupportedVersion": 1,
+              "packageId": "com.aistudio.omnikit.vqmzrt",
+              "apkUrl": "https://github.com/example/omnikit/releases/download/v1.0.5/Omnikit-v1.0.5.apk",
+              "sha256": "$sha",
+              "abiAssets": {
+                "arm64-v8a": {
+                  "apkUrl": "https://github.com/example/omnikit/releases/download/v1.0.5/Omnikit-v1.0.5-arm64-v8a.apk",
+                  "sha256": "${"b".repeat(64)}",
+                  "sizeBytes": 42000000
+                },
+                "armeabi-v7a": {
+                  "apkUrl": "https://github.com/example/omnikit/releases/download/v1.0.5/Omnikit-v1.0.5-armeabi-v7a.apk",
+                  "sha256": "${"c".repeat(64)}",
+                  "sizeBytes": 39000000
+                },
+                "universal": {
+                  "apkUrl": "https://github.com/example/omnikit/releases/download/v1.0.5/Omnikit-v1.0.5.apk",
+                  "sha256": "$sha",
+                  "sizeBytes": 78000000
+                }
+              },
+              "mandatory": false,
+              "releaseNotes": ["Upgraded engine"]
+            }
+        """.trimIndent()
+        val manifest = com.example.updater.ManifestValidator.parseAndValidate(
+            rawJson = json,
+            expectedPackageId = "com.aistudio.omnikit.vqmzrt",
+            currentVersionCode = 10L
+        ).getOrThrow()
+
+        val arm64 = com.example.updater.ManifestValidator.selectBestAsset(manifest, arrayOf("arm64-v8a", "armeabi-v7a"))
+        assertTrue(arm64.apkUrl.endsWith("-arm64-v8a.apk"))
+        assertEquals(42000000L, arm64.sizeBytes)
+
+        val arm32 = com.example.updater.ManifestValidator.selectBestAsset(manifest, arrayOf("armeabi-v7a"))
+        assertTrue(arm32.apkUrl.endsWith("-armeabi-v7a.apk"))
+
+        val fallback = com.example.updater.ManifestValidator.selectBestAsset(manifest, arrayOf("x86_64"))
+        assertTrue(fallback.apkUrl.endsWith("Omnikit-v1.0.5.apk"))
+    }
 }

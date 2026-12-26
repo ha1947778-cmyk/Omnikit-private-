@@ -35,6 +35,12 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
+data class AbiReleaseAsset(
+    val apkUrl: String,
+    val sha256: String,
+    val sizeBytes: Long = -1L
+)
+
 data class UpdateManifest(
     val versionCode: Long,
     val versionName: String,
@@ -44,7 +50,8 @@ data class UpdateManifest(
     val sha256: String,
     val signature: String?,
     val mandatory: Boolean,
-    val releaseNotes: List<String>
+    val releaseNotes: List<String>,
+    val abiAssets: Map<String, AbiReleaseAsset> = emptyMap()
 )
 
 sealed interface UpdateCheckResult {
@@ -110,6 +117,22 @@ object ManifestValidator {
                 }
             }
 
+            val abiAssets = buildMap {
+                val abiObj = json.optJSONObject("abiAssets")
+                if (abiObj != null) {
+                    val keys = abiObj.keys()
+                    while (keys.hasNext()) {
+                        val abi = keys.next().trim()
+                        val entry = abiObj.optJSONObject(abi) ?: continue
+                        val entryUrl = SecurityUtils.sanitizeHttpsUrl(entry.optString("apkUrl", "").trim()) ?: continue
+                        val entrySha = entry.optString("sha256", "").trim().lowercase()
+                        if (!SecurityUtils.isValidSha256Hex(entrySha)) continue
+                        val entrySize = entry.optLong("sizeBytes", -1L)
+                        put(abi, AbiReleaseAsset(apkUrl = entryUrl, sha256 = entrySha, sizeBytes = entrySize))
+                    }
+                }
+            }
+
             Result.success(
                 UpdateManifest(
                     versionCode = versionCode,
@@ -120,7 +143,8 @@ object ManifestValidator {
                     sha256 = sha256,
                     signature = signature,
                     mandatory = mandatory,
-                    releaseNotes = notes
+                    releaseNotes = notes,
+                    abiAssets = abiAssets
                 )
             )
         } catch (e: Exception) {
@@ -200,6 +224,21 @@ object ManifestValidator {
 
     fun isUpdateAvailable(manifest: UpdateManifest, currentVersionCode: Long): Boolean {
         return manifest.versionCode > currentVersionCode
+    }
+
+    fun selectBestAsset(
+        manifest: UpdateManifest,
+        supportedAbis: Array<String>
+    ): AbiReleaseAsset {
+        for (abi in supportedAbis) {
+            manifest.abiAssets[abi]?.let { return it }
+        }
+        manifest.abiAssets["universal"]?.let { return it }
+        return AbiReleaseAsset(
+            apkUrl = manifest.apkUrl,
+            sha256 = manifest.sha256,
+            sizeBytes = -1L
+        )
     }
 }
 
@@ -362,6 +401,7 @@ class ApkUpdateManager(
         manifest: UpdateManifest,
         onProgress: (UpdateDownloadProgress) -> Unit
     ): UpdateDownloadProgress = withContext(Dispatchers.IO) {
+        val selectedAsset = ManifestValidator.selectBestAsset(manifest, Build.SUPPORTED_ABIS)
         val updatesDir = File(context.filesDir, "updates").apply { mkdirs() }
         // Clean previous partial APKs
         updatesDir.listFiles()?.forEach { it.delete() }
@@ -369,7 +409,7 @@ class ApkUpdateManager(
 
         try {
             val request = Request.Builder()
-                .url(manifest.apkUrl)
+                .url(selectedAsset.apkUrl)
                 .header("User-Agent", "Omnikit/${BuildConfig.VERSION_NAME}")
                 .get()
                 .build()
@@ -383,7 +423,7 @@ class ApkUpdateManager(
                 val body = response.body
                     ?: return@withContext UpdateDownloadProgress.Error("Empty APK download response.")
 
-                val totalBytes = body.contentLength()
+                val totalBytes = body.contentLength().takeIf { it > 0L } ?: selectedAsset.sizeBytes
                 val freeBytes = FormatUtils.availableBytes(updatesDir)
                 if (totalBytes > 0 && freeBytes < totalBytes + 16L * 1024L * 1024L) {
                     return@withContext UpdateDownloadProgress.Error(
@@ -393,7 +433,7 @@ class ApkUpdateManager(
 
                 body.byteStream().use { input ->
                     FileOutputStream(targetFile).use { output ->
-                        val buffer = ByteArray(8192)
+                        val buffer = ByteArray(16 * 1024)
                         var downloaded = 0L
                         var read = input.read(buffer)
                         while (read != -1) {
@@ -408,9 +448,16 @@ class ApkUpdateManager(
                 }
             }
 
+            if (selectedAsset.sizeBytes > 0L && targetFile.length() != selectedAsset.sizeBytes) {
+                targetFile.delete()
+                return@withContext UpdateDownloadProgress.Error(
+                    "Downloaded APK size mismatch. File discarded for your security."
+                )
+            }
+
             // 1. Verify SHA-256 checksum
             val actualHash = SecurityUtils.sha256Hex(targetFile)
-            if (!actualHash.equals(manifest.sha256, ignoreCase = true)) {
+            if (!actualHash.equals(selectedAsset.sha256, ignoreCase = true)) {
                 targetFile.delete()
                 return@withContext UpdateDownloadProgress.Error(
                     "APK checksum verification failed. File discarded for your security."
@@ -440,7 +487,7 @@ class ApkUpdateManager(
         } catch (e: Exception) {
             targetFile.delete()
             UpdateDownloadProgress.Error(
-                formatNetworkFailure(manifest.apkUrl, e, "Update download interrupted")
+                formatNetworkFailure(selectedAsset.apkUrl, e, "Update download interrupted")
             )
         }
     }

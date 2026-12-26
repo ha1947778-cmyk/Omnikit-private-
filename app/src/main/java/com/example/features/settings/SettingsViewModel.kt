@@ -6,6 +6,8 @@ import com.example.BuildConfig
 import com.example.analytics.AnalyticsTracker
 import com.example.core.preferences.UserPreferencesRepository
 import com.example.core.security.SecurityUtils
+import com.example.features.downloader.ExtractorChannel
+import com.example.features.downloader.YtDlpEngine
 import com.example.updater.ApkUpdateManager
 import com.example.updater.UpdateCheckResult
 import com.example.updater.UpdateDownloadProgress
@@ -27,6 +29,13 @@ sealed interface UpdateUiState {
     data class Error(val message: String) : UpdateUiState
 }
 
+sealed interface ExtractorUpdateUiState {
+    data object Idle : ExtractorUpdateUiState
+    data class Updating(val channel: ExtractorChannel) : ExtractorUpdateUiState
+    data class Success(val message: String) : ExtractorUpdateUiState
+    data class Error(val message: String) : ExtractorUpdateUiState
+}
+
 class SettingsViewModel(
     private val updateManager: ApkUpdateManager,
     private val preferencesRepository: UserPreferencesRepository,
@@ -36,8 +45,26 @@ class SettingsViewModel(
     private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
+    private val _extractorState = MutableStateFlow<ExtractorUpdateUiState>(ExtractorUpdateUiState.Idle)
+    val extractorState: StateFlow<ExtractorUpdateUiState> = _extractorState.asStateFlow()
+
     private var downloadJob: Job? = null
     private var readyApkFile: java.io.File? = null
+
+    fun updateExtractorEngine(context: android.content.Context, channel: ExtractorChannel) {
+        if (_extractorState.value is ExtractorUpdateUiState.Updating) return
+        viewModelScope.launch {
+            _extractorState.value = ExtractorUpdateUiState.Updating(channel)
+            YtDlpEngine.updateExtractor(context.applicationContext, channel).fold(
+                onSuccess = { msg -> _extractorState.value = ExtractorUpdateUiState.Success(msg) },
+                onFailure = { err ->
+                    _extractorState.value = ExtractorUpdateUiState.Error(
+                        err.localizedMessage ?: "Failed to update extractor engine."
+                    )
+                }
+            )
+        }
+    }
 
     fun presentAvailableUpdate(manifest: UpdateManifest?) {
         if (manifest != null) {

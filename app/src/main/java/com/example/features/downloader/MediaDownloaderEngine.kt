@@ -2,6 +2,7 @@ package com.example.features.downloader
 
 import android.content.ContentValues
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -303,7 +304,7 @@ object MediaDownloaderEngine {
         return "${stem}_${System.currentTimeMillis()}$ext"
     }
 
-    private fun saveToOmnikitDownloads(
+    internal fun saveToOmnikitDownloads(
         context: Context,
         sourceFile: File,
         desiredFileName: String,
@@ -326,19 +327,26 @@ object MediaDownloaderEngine {
                 }
                 val itemUri = resolver.insert(collection, values)
                 if (itemUri != null) {
-                    resolver.openOutputStream(itemUri)?.use { out ->
-                        sourceFile.inputStream().use { it.copyTo(out) }
+                    try {
+                        val outStream = resolver.openOutputStream(itemUri)
+                            ?: throw IllegalStateException("Could not open MediaStore output stream.")
+                        outStream.use { out ->
+                            sourceFile.inputStream().use { it.copyTo(out) }
+                        }
+                        values.clear()
+                        values.put(MediaStore.Downloads.IS_PENDING, 0)
+                        resolver.update(itemUri, values, null, null)
+                        DownloadSavedResult(
+                            fileName = uniqueName,
+                            playablePathOrUri = itemUri.toString(),
+                            displayLocation = "Download/Omnikit/$uniqueName",
+                            mimeType = mimeType,
+                            sizeBytes = sizeBytes
+                        )
+                    } catch (e: Exception) {
+                        runCatching { resolver.delete(itemUri, null, null) }
+                        throw e
                     }
-                    values.clear()
-                    values.put(MediaStore.Downloads.IS_PENDING, 0)
-                    resolver.update(itemUri, values, null, null)
-                    DownloadSavedResult(
-                        fileName = uniqueName,
-                        playablePathOrUri = itemUri.toString(),
-                        displayLocation = "Download/Omnikit/$uniqueName",
-                        mimeType = mimeType,
-                        sizeBytes = sizeBytes
-                    )
                 } else {
                     null
                 }
@@ -355,6 +363,14 @@ object MediaDownloaderEngine {
             FileOutputStream(destFile).use { output ->
                 input.copyTo(output)
             }
+        }
+        runCatching {
+            MediaScannerConnection.scanFile(
+                context.applicationContext,
+                arrayOf(destFile.absolutePath),
+                arrayOf(mimeType),
+                null
+            )
         }
         return DownloadSavedResult(
             fileName = uniqueFallbackName,

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,6 +62,7 @@ import com.example.R
 import com.example.core.preferences.ThemeMode
 import com.example.core.preferences.UserPreferences
 import com.example.core.utils.FormatUtils
+import com.example.features.downloader.ExtractorChannel
 import com.example.ui.components.ErrorBanner
 import kotlinx.coroutines.launch
 
@@ -77,9 +79,11 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val updateState by settingsViewModel.updateState.collectAsStateWithLifecycle()
+    val extractorState by settingsViewModel.extractorState.collectAsStateWithLifecycle()
 
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
+    var selectedChannel by remember { mutableStateOf(ExtractorChannel.STABLE) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -223,6 +227,98 @@ fun SettingsScreen(
                                 modifier = Modifier.testTag("check_updates_button")
                             ) {
                                 Text("Check")
+                            }
+                        }
+                    }
+                }
+
+                // 1b. Update Extractor Engine (yt-dlp Stable / Nightly)
+                item {
+                    val isUpdating = extractorState is ExtractorUpdateUiState.Updating
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Sync,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = "Update Extractor Engine",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Keep video formats working without rebuilding",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = selectedChannel == ExtractorChannel.STABLE,
+                                    onClick = { selectedChannel = ExtractorChannel.STABLE },
+                                    label = { Text("Stable") },
+                                    modifier = Modifier.testTag("extractor_channel_stable")
+                                )
+                                FilterChip(
+                                    selected = selectedChannel == ExtractorChannel.NIGHTLY,
+                                    onClick = { selectedChannel = ExtractorChannel.NIGHTLY },
+                                    label = { Text("Nightly") },
+                                    modifier = Modifier.testTag("extractor_channel_nightly")
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Button(
+                                    onClick = { settingsViewModel.updateExtractorEngine(context, selectedChannel) },
+                                    enabled = !isUpdating,
+                                    modifier = Modifier.testTag("update_extractor_button")
+                                ) {
+                                    Text(if (isUpdating) "Updating..." else "Update")
+                                }
+                            }
+                            when (val ex = extractorState) {
+                                ExtractorUpdateUiState.Idle -> Unit
+                                is ExtractorUpdateUiState.Updating -> {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                                is ExtractorUpdateUiState.Success -> {
+                                    Text(
+                                        text = ex.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                is ExtractorUpdateUiState.Error -> {
+                                    Text(
+                                        text = ex.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }

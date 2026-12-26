@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,23 +29,32 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,13 +68,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.core.database.DownloadQueueEntity
+import com.example.core.database.QueueStatus
 import com.example.core.utils.FormatUtils
-import com.example.features.downloader.providers.DownloadOptionType
-import com.example.features.downloader.providers.MediaFormatOption
-import com.example.features.downloader.providers.ResolvedMediaResult
 import com.example.ui.components.ErrorBanner
 import com.example.ui.components.OmnikitToolTopBar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaPreviewScreen(
     viewModel: DownloaderViewModel,
@@ -72,16 +82,42 @@ fun MediaPreviewScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
+    var showQualitySheet by remember { mutableStateOf(false) }
 
+    // Navigating back never cancels active background downloads
     val handleBack = {
-        viewModel.cancelActiveJob()
-        viewModel.reset()
+        val current = state
+        if (current is DownloadJobState.Resolving || current is DownloadJobState.Preparing) {
+            viewModel.cancelPreviewFetch()
+        }
+        viewModel.clearPreviewIfIdle()
         onBack()
     }
     BackHandler(onBack = handleBack)
 
+    val previewState = state as? DownloadJobState.PreviewReady
+    if (showQualitySheet && previewState != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showQualitySheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            QualitySelectorSheetContent(
+                metadata = previewState.metadata,
+                selectedOptionId = previewState.selectedOptionId,
+                onSelect = { viewModel.selectOption(it) },
+                onConfirmDownload = {
+                    showQualitySheet = false
+                    viewModel.enqueueSelectedDownload(context)
+                }
+            )
+        }
+    }
+
     Scaffold(
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             OmnikitToolTopBar(
                 title = "Media Preview",
@@ -122,48 +158,92 @@ fun MediaPreviewScreen(
                         item {
                             StatusBannerCard(
                                 statusLabel = "Preparing",
-                                detail = "Checking link...",
+                                detail = "Initializing on-device engine...",
                                 showProgress = true
                             )
                             Spacer(Modifier.height(10.dp))
-                            CancelButton(onClick = handleBack)
+                            CancelFetchButton(onClick = handleBack)
                         }
                     }
 
                     is DownloadJobState.Resolving -> {
                         item {
                             StatusBannerCard(
-                                statusLabel = "Resolving",
-                                detail = "Fetching ${s.platform.label} media info and available formats...",
+                                statusLabel = "Fetching Formats",
+                                detail = "Inspecting ${s.platform.label} media streams and available resolutions...",
                                 showProgress = true
                             )
                             Spacer(Modifier.height(10.dp))
-                            CancelButton(onClick = handleBack)
+                            CancelFetchButton(onClick = handleBack)
                         }
                     }
 
                     is DownloadJobState.PreviewReady -> {
                         item {
-                            ResolvedMediaHeaderCard(resolved = s.resolved)
+                            MetadataHeaderCard(metadata = s.metadata)
                         }
                         item {
-                            Text(
-                                text = "Select Format",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Available Qualities",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                TextButton(
+                                    onClick = { showQualitySheet = true },
+                                    modifier = Modifier.testTag("open_quality_sheet_button")
+                                ) {
+                                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("All Formats")
+                                }
+                            }
                         }
-                        items(s.resolved.options, key = { it.id }) { option ->
-                            FormatOptionCard(
-                                option = option,
-                                selected = option.id == s.selectedOptionId,
-                                onClick = { viewModel.selectOption(option.id) }
-                            )
+
+                        val videoOpts = s.metadata.options.filter { !it.isAudioOnly }
+                        val audioOpts = s.metadata.options.filter { it.isAudioOnly }
+                        if (videoOpts.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "Video",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            items(videoOpts, key = { it.id }) { option ->
+                                QualityOptionRow(
+                                    option = option,
+                                    selected = option.id == s.selectedOptionId,
+                                    onClick = { viewModel.selectOption(option.id) }
+                                )
+                            }
                         }
+                        if (audioOpts.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "Audio",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            items(audioOpts, key = { it.id }) { option ->
+                                QualityOptionRow(
+                                    option = option,
+                                    selected = option.id == s.selectedOptionId,
+                                    onClick = { viewModel.selectOption(option.id) }
+                                )
+                            }
+                        }
+
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
-                                    onClick = { viewModel.startSelectedDownload(context) },
+                                    onClick = { viewModel.enqueueSelectedDownload(context) },
                                     shape = MaterialTheme.shapes.large,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -174,167 +254,47 @@ fun MediaPreviewScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text("Download ${s.selectedOption.label}")
                                 }
-                                CancelButton(onClick = handleBack)
+                                CancelFetchButton(onClick = handleBack)
                             }
                         }
                     }
 
-                    is DownloadJobState.Downloading -> {
+                    is DownloadJobState.QueuedInBackground -> {
+                        val liveTask = queueItems.firstOrNull { it.taskId == s.taskId }
                         item {
-                            ResolvedMediaHeaderCard(resolved = s.resolved)
+                            MetadataHeaderCard(metadata = s.metadata)
                         }
                         item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                shape = MaterialTheme.shapes.large,
+                            BackgroundTaskStatusCard(
+                                task = liveTask,
+                                fallbackLabel = s.option.label,
+                                onPause = { viewModel.pauseTask(context, s.taskId) },
+                                onResume = { viewModel.resumeTask(context, s.taskId) },
+                                onCancel = { viewModel.cancelTask(context, s.taskId) },
+                                onOpen = { uri, mime -> FormatUtils.openMedia(context, uri, mime) },
+                                onShare = { uri, mime, name -> FormatUtils.shareMedia(context, uri, mime, name) },
+                                onDone = handleBack
+                            )
+                        }
+                        item {
+                            OutlinedButton(
+                                onClick = { viewModel.restorePreviewOptions() },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Downloading",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = s.option.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (s.totalBytes > 0L) {
-                                        val frac = (s.downloadedBytes.toFloat() / s.totalBytes).coerceIn(0f, 1f)
-                                        LinearProgressIndicator(
-                                            progress = { frac },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Text(
-                                            text = "${(frac * 100).toInt()}% · ${FormatUtils.formatFileSize(s.downloadedBytes)} / ${FormatUtils.formatFileSize(s.totalBytes)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    } else {
-                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                        Text(
-                                            text = FormatUtils.formatFileSize(s.downloadedBytes),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    CancelButton(onClick = { viewModel.cancelActiveJob() })
-                                }
-                            }
-                        }
-                    }
-
-                    is DownloadJobState.Processing -> {
-                        item {
-                            ResolvedMediaHeaderCard(resolved = s.resolved)
-                        }
-                        item {
-                            StatusBannerCard(
-                                statusLabel = "Processing",
-                                detail = s.statusLabel,
-                                showProgress = true
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            CancelButton(onClick = { viewModel.cancelActiveJob() })
-                        }
-                    }
-
-                    is DownloadJobState.Completed -> {
-                        item {
-                            ResolvedMediaHeaderCard(resolved = s.resolved)
-                        }
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                shape = MaterialTheme.shapes.large,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("preview_completed_card")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CheckCircle,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = "Completed",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
-                                    Text(
-                                        text = "${s.fileName} (${FormatUtils.formatFileSize(s.sizeBytes)})",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        text = s.savedLocation,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(
-                                            onClick = {
-                                                FormatUtils.openMedia(context, s.playablePathOrUri, s.mimeType)
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(stringResource(R.string.action_open))
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                FormatUtils.shareMedia(context, s.playablePathOrUri, s.mimeType, s.fileName)
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(stringResource(R.string.action_share))
-                                        }
-                                    }
-                                    TextButton(
-                                        onClick = handleBack,
-                                        modifier = Modifier.align(Alignment.End)
-                                    ) {
-                                        Text("Done")
-                                    }
-                                }
+                                Text("Download Another Quality")
                             }
                         }
                     }
 
                     is DownloadJobState.Cancelled -> {
-                        if (s.resolved != null) {
-                            item { ResolvedMediaHeaderCard(resolved = s.resolved) }
+                        if (s.metadata != null) {
+                            item { MetadataHeaderCard(metadata = s.metadata) }
                         }
                         item {
                             ErrorBanner("Cancelled")
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (s.resolved != null) {
+                                if (s.metadata != null) {
                                     Button(
                                         onClick = { viewModel.restorePreviewOptions() },
                                         modifier = Modifier.weight(1f)
@@ -342,10 +302,7 @@ fun MediaPreviewScreen(
                                         Text("Choose Format")
                                     }
                                 }
-                                OutlinedButton(
-                                    onClick = handleBack,
-                                    modifier = Modifier.weight(1f)
-                                ) {
+                                OutlinedButton(onClick = handleBack, modifier = Modifier.weight(1f)) {
                                     Text("Back")
                                 }
                             }
@@ -353,8 +310,8 @@ fun MediaPreviewScreen(
                     }
 
                     is DownloadJobState.Error -> {
-                        if (s.resolved != null) {
-                            item { ResolvedMediaHeaderCard(resolved = s.resolved) }
+                        if (s.metadata != null) {
+                            item { MetadataHeaderCard(metadata = s.metadata) }
                         }
                         item {
                             StatusBannerCard(
@@ -365,7 +322,7 @@ fun MediaPreviewScreen(
                             )
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (s.resolved != null) {
+                                if (s.metadata != null) {
                                     Button(
                                         onClick = { viewModel.restorePreviewOptions() },
                                         modifier = Modifier.weight(1f)
@@ -373,10 +330,7 @@ fun MediaPreviewScreen(
                                         Text("Choose Format")
                                     }
                                 }
-                                OutlinedButton(
-                                    onClick = handleBack,
-                                    modifier = Modifier.weight(1f)
-                                ) {
+                                OutlinedButton(onClick = handleBack, modifier = Modifier.weight(1f)) {
                                     Text("Back")
                                 }
                             }
@@ -389,7 +343,244 @@ fun MediaPreviewScreen(
 }
 
 @Composable
-private fun ResolvedMediaHeaderCard(resolved: ResolvedMediaResult) {
+private fun QualitySelectorSheetContent(
+    metadata: FetchedMediaMetadata,
+    selectedOptionId: String,
+    onSelect: (String) -> Unit,
+    onConfirmDownload: () -> Unit
+) {
+    val videoOpts = metadata.options.filter { !it.isAudioOnly }
+    val audioOpts = metadata.options.filter { it.isAudioOnly }
+    val selectedOption = metadata.options.firstOrNull { it.id == selectedOptionId } ?: metadata.options.first()
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("quality_bottom_sheet"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text(
+                text = "Select Download Quality",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (metadata.maxHeight > 0) "Max available: ${metadata.maxHeight}p" else metadata.title,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (videoOpts.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Video (Merged Audio)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            items(videoOpts, key = { "sheet_${it.id}" }) { option ->
+                QualityOptionRow(
+                    option = option,
+                    selected = option.id == selectedOptionId,
+                    onClick = { onSelect(option.id) }
+                )
+            }
+        }
+        if (audioOpts.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Audio Only",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            items(audioOpts, key = { "sheet_${it.id}" }) { option ->
+                QualityOptionRow(
+                    option = option,
+                    selected = option.id == selectedOptionId,
+                    onClick = { onSelect(option.id) }
+                )
+            }
+        }
+        item {
+            Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = onConfirmDownload,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("sheet_download_button")
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Start Download (${selectedOption.qualityBadge})")
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundTaskStatusCard(
+    task: DownloadQueueEntity?,
+    fallbackLabel: String,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onOpen: (String, String) -> Unit,
+    onShare: (String, String, String) -> Unit,
+    onDone: () -> Unit
+) {
+    val status = task?.status ?: QueueStatus.QUEUED
+    val isCompleted = status == QueueStatus.COMPLETED
+    val isFailed = status == QueueStatus.FAILED
+    val isPaused = status == QueueStatus.PAUSED
+    val isActive = status in setOf(QueueStatus.QUEUED, QueueStatus.PREPARING, QueueStatus.DOWNLOADING, QueueStatus.MERGING)
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = when {
+                isCompleted -> MaterialTheme.colorScheme.primaryContainer
+                isFailed -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.surface
+            }
+        ),
+        border = if (isCompleted || isFailed) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(if (isCompleted) "preview_completed_card" else "preview_background_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isCompleted) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Text(
+                        text = when (status) {
+                            QueueStatus.QUEUED -> "Queued in Background"
+                            QueueStatus.PREPARING -> "Preparing"
+                            QueueStatus.DOWNLOADING -> "Downloading"
+                            QueueStatus.MERGING -> "Merging Audio & Video"
+                            QueueStatus.PAUSED -> "Paused"
+                            QueueStatus.COMPLETED -> "Completed"
+                            QueueStatus.FAILED -> "Failed"
+                            else -> "Cancelled"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(
+                    text = task?.formatLabel ?: fallbackLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (isActive || isPaused) {
+                val pct = task?.progressPercent ?: -1
+                if (pct >= 0) {
+                    LinearProgressIndicator(
+                        progress = { (pct / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                val meta = buildList {
+                    if (pct >= 0) add("$pct%")
+                    if (!task?.speedText.isNullOrBlank()) add(task!!.speedText)
+                    if (!task?.etaText.isNullOrBlank()) add("ETA ${task!!.etaText}")
+                }.joinToString(" · ")
+                Text(
+                    text = meta.ifBlank { "Runs safely in background even with screen off" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isPaused) {
+                        Button(onClick = onResume, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Resume")
+                        }
+                    } else {
+                        OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Pause")
+                        }
+                    }
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
+                TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End)) {
+                    Text("Keep Downloading in Background")
+                }
+            } else if (isCompleted && task != null) {
+                Text(
+                    text = "${task.savedFileName} (${FormatUtils.formatFileSize(task.totalBytes)})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = "Download/Omnikit/${task.savedFileName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onOpen(task.savedUri, task.savedMimeType) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_open))
+                    }
+                    OutlinedButton(
+                        onClick = { onShare(task.savedUri, task.savedMimeType, task.savedFileName) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_share))
+                    }
+                }
+                TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End)) {
+                    Text("Done")
+                }
+            } else if (isFailed) {
+                Text(
+                    text = task?.errorMessage ?: "Download failed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                    Text("Retry Download")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetadataHeaderCard(metadata: FetchedMediaMetadata) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -399,10 +590,10 @@ private fun ResolvedMediaHeaderCard(resolved: ResolvedMediaResult) {
             .testTag("preview_media_card")
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!resolved.thumbnailUrl.isNullOrBlank()) {
+            if (!metadata.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = resolved.thumbnailUrl,
-                    contentDescription = resolved.title,
+                    model = metadata.thumbnailUrl,
+                    contentDescription = metadata.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -436,59 +627,71 @@ private fun ResolvedMediaHeaderCard(resolved: ResolvedMediaResult) {
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = resolved.platform.label,
+                        text = metadata.platform.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
-                if (resolved.durationMs > 0L) {
+                if (metadata.durationMs > 0L) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
-                            text = FormatUtils.formatDurationMs(resolved.durationMs),
+                            text = FormatUtils.formatDurationMs(metadata.durationMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
-                if (!resolved.authorHandle.isNullOrBlank()) {
-                    Text(
-                        text = "@${resolved.authorHandle}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (metadata.maxHeight > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = "Up to ${metadata.maxHeight}p",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
             Text(
-                text = resolved.title,
+                text = metadata.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!metadata.authorHandle.isNullOrBlank()) {
+                Text(
+                    text = metadata.authorHandle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun FormatOptionCard(
-    option: MediaFormatOption,
+private fun QualityOptionRow(
+    option: MediaQualityOption,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val icon = when (option.type) {
-        DownloadOptionType.HD_DOWNLOAD -> Icons.Rounded.HighQuality
-        DownloadOptionType.FULL_QUALITY -> Icons.Rounded.Movie
-        DownloadOptionType.MP4 -> Icons.Rounded.VideoLibrary
-        DownloadOptionType.JUST_MP3 -> Icons.Rounded.Audiotrack
+    val icon = when {
+        option.isAudioOnly -> Icons.Rounded.Audiotrack
+        option.height >= 1080 -> Icons.Rounded.HighQuality
+        else -> Icons.Rounded.Movie
     }
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -505,7 +708,7 @@ private fun FormatOptionCard(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
-            .testTag("format_option_${option.type.name.lowercase()}")
+            .testTag("format_option_${option.id}")
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
@@ -525,8 +728,8 @@ private fun FormatOptionCard(
                     fontWeight = FontWeight.SemiBold
                 )
                 val meta = buildList {
-                    add(option.qualityBadge)
-                    if (option.fileSizeBytes > 0L) add(FormatUtils.formatFileSize(option.fileSizeBytes))
+                    if (option.subLabel.isNotBlank()) add(option.subLabel)
+                    if (option.approxSizeBytes > 0L) add("~${FormatUtils.formatFileSize(option.approxSizeBytes)}")
                 }.joinToString(" · ")
                 Text(
                     text = meta,
@@ -585,7 +788,7 @@ private fun StatusBannerCard(
 }
 
 @Composable
-private fun CancelButton(onClick: () -> Unit) {
+private fun CancelFetchButton(onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,

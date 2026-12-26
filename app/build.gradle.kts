@@ -15,10 +15,10 @@ android {
   defaultConfig {
     val propVersionCode = (project.findProperty("OMNIKIT_VERSION_CODE") as? String)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
       ?: System.getenv("OMNIKIT_VERSION_CODE")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
-      ?: 10
+      ?: 11
     val propVersionName = (project.findProperty("OMNIKIT_VERSION_NAME") as? String)?.trim()?.takeIf { it.isNotEmpty() }
       ?: System.getenv("OMNIKIT_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
-      ?: "1.0.4"
+      ?: "1.0.5"
     val manifestUrl = (project.findProperty("OMNIKIT_UPDATE_MANIFEST_URL") as? String)?.trim()
       ?: System.getenv("OMNIKIT_UPDATE_MANIFEST_URL")?.trim()
       ?: ""
@@ -103,9 +103,20 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  val enableAbiSplits = (project.findProperty("OMNIKIT_ENABLE_ABI_SPLITS") as? String)?.equals("true", ignoreCase = true) == true ||
+    System.getenv("OMNIKIT_ENABLE_ABI_SPLITS")?.equals("true", ignoreCase = true) == true
+  splits {
+    abi {
+      isEnable = enableAbiSplits
+      reset()
+      include("arm64-v8a", "armeabi-v7a")
+      isUniversalApk = true
+    }
+  }
   packaging {
     jniLibs {
-      useLegacyPackaging = false
+      // Required by io.github.junkfood02.youtubedl-android so libpython/libffmpeg/libaria2c extract and execute cleanly.
+      useLegacyPackaging = true
     }
     resources {
       excludes += listOf(
@@ -278,7 +289,7 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
-  // implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
@@ -295,6 +306,9 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.retrofit)
+  implementation(libs.youtubedl.library)
+  implementation(libs.youtubedl.ffmpeg)
+  implementation(libs.youtubedl.aria2c)
   // implementation(libs.zxing.core)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
@@ -38,6 +39,7 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private var openUpdateTrigger by mutableIntStateOf(0)
+    private var sharedMediaUrl by mutableStateOf<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_DIALOG, false)) {
             openUpdateTrigger++
         }
+        extractSharedText(intent)?.let { sharedMediaUrl = it }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +58,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_DIALOG, false) == true) {
             openUpdateTrigger++
         }
+        extractSharedText(intent)?.let { sharedMediaUrl = it }
 
         val container = (application as OmnikitApplication).container
 
@@ -127,10 +131,18 @@ class MainActivity : ComponentActivity() {
                         container = container,
                         mainViewModel = mainViewModel,
                         isDarkTheme = darkTheme,
-                        openUpdateTrigger = openUpdateTrigger
+                        openUpdateTrigger = openUpdateTrigger,
+                        incomingSharedUrl = sharedMediaUrl,
+                        onSharedUrlConsumed = { sharedMediaUrl = null }
                     )
                 }
             }
         }
+    }
+
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        if (intent.type?.startsWith("text/") != true) return null
+        return intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotBlank() }
     }
 }

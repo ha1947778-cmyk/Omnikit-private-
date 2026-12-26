@@ -85,7 +85,9 @@ fun OmnikitAppRoot(
     container: OmnikitContainer,
     mainViewModel: MainViewModel,
     isDarkTheme: Boolean = true,
-    openUpdateTrigger: Int = 0
+    openUpdateTrigger: Int = 0,
+    incomingSharedUrl: String? = null,
+    onSharedUrlConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -102,11 +104,15 @@ fun OmnikitAppRoot(
             initializer {
                 DownloaderViewModel(
                     repository = container.omnikitRepository,
-                    analyticsTracker = container.analyticsTracker
+                    analyticsTracker = container.analyticsTracker,
+                    queueRepository = container.downloadQueueRepository,
+                    preferencesRepository = container.preferencesRepository,
+                    appContext = context.applicationContext
                 )
             }
         }
     )
+    val queueItems by downloaderViewModel.queueItems.collectAsStateWithLifecycle()
     val currencyViewModel: CurrencyViewModel = viewModel(
         factory = viewModelFactory {
             initializer { CurrencyViewModel(NetworkClients.currencyApi, container.preferencesRepository) }
@@ -136,6 +142,7 @@ fun OmnikitAppRoot(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 settingsViewModel.refreshInstallPermission()
+                downloaderViewModel.verifySavedFilesExist()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -261,7 +268,17 @@ fun OmnikitAppRoot(
                                 pendingUpdate = pendingUpdate,
                                 onOpenUpdate = {
                                     settingsViewModel.presentAvailableUpdate(pendingUpdate)
-                                }
+                                },
+                                queueItems = queueItems,
+                                onPauseTask = { downloaderViewModel.pauseTask(context, it) },
+                                onResumeTask = { downloaderViewModel.resumeTask(context, it) },
+                                onCancelTask = { downloaderViewModel.cancelTask(context, it) },
+                                onDeleteTask = { downloaderViewModel.deleteTask(it) },
+                                onClearFinished = { downloaderViewModel.clearFinishedTasks() },
+                                batteryPromptShown = preferences.batteryPromptShown,
+                                onBatteryPromptHandled = { downloaderViewModel.markBatteryPromptShown() },
+                                incomingSharedUrl = incomingSharedUrl,
+                                onSharedUrlConsumed = onSharedUrlConsumed
                             )
                         }
 

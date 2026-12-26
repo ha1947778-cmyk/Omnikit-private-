@@ -18,6 +18,48 @@ data class DownloadRecordEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "download_queue")
+data class DownloadQueueEntity(
+    @PrimaryKey val taskId: String,
+    val url: String,
+    val title: String,
+    val platform: String,
+    val formatId: String,
+    val formatLabel: String,
+    val formatSelector: String,
+    val outputContainer: String,
+    val isAudioOnly: Boolean = false,
+    val audioBitrateKbps: Int = 0,
+    val isDirectFile: Boolean = false,
+    val status: String = QueueStatus.QUEUED,
+    val progressPercent: Int = -1, // -1 = indeterminate until real progress arrives
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val speedText: String = "",
+    val etaText: String = "",
+    val eTag: String = "",
+    val partialFilePath: String = "",
+    val savedFileName: String = "",
+    val savedUri: String = "",
+    val savedMimeType: String = "",
+    val thumbnailUrl: String = "",
+    val errorMessage: String? = null,
+    val fileMissing: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+object QueueStatus {
+    const val QUEUED = "QUEUED"
+    const val PREPARING = "PREPARING"
+    const val DOWNLOADING = "DOWNLOADING"
+    const val MERGING = "MERGING"
+    const val PAUSED = "PAUSED"
+    const val COMPLETED = "COMPLETED"
+    const val FAILED = "FAILED"
+    const val CANCELLED = "CANCELLED"
+}
+
 @Entity(tableName = "tool_usage")
 data class ToolUsageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,

@@ -8,6 +8,7 @@ import com.example.core.database.OmnikitDatabase
 import com.example.core.network.NetworkClients
 import com.example.core.preferences.UserPreferencesRepository
 import com.example.data.repository.OmnikitRepository
+import com.example.features.downloader.DownloadQueueRepository
 import com.example.owner.OwnerRepository
 import com.example.updater.ApkUpdateManager
 import com.google.firebase.FirebaseApp
@@ -19,7 +20,10 @@ class OmnikitContainer(private val appContext: Context) {
             appContext,
             OmnikitDatabase::class.java,
             "omnikit_database.db"
-        ).fallbackToDestructiveMigration(false).build()
+        )
+            .addMigrations(OmnikitDatabase.MIGRATION_1_2)
+            .fallbackToDestructiveMigration(false)
+            .build()
     }
 
     val preferencesRepository: UserPreferencesRepository by lazy {
@@ -46,6 +50,13 @@ class OmnikitContainer(private val appContext: Context) {
         OmnikitRepository(
             dao = database.omnikitDao(),
             firestore = firestore
+        )
+    }
+
+    val downloadQueueRepository: DownloadQueueRepository by lazy {
+        DownloadQueueRepository(
+            context = appContext,
+            dao = database.omnikitDao()
         )
     }
 
