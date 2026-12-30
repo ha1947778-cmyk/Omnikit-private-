@@ -206,52 +206,30 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun ytDlpEngine_buildsOnlyAvailableResolutionsAndMergesBestAudio() {
-        val formats = listOf(
-            com.example.features.downloader.ParsedFormatInfo(
-                formatId = "137", ext = "mp4", vcodec = "avc1.640028", acodec = "none",
-                width = 1920, height = 1080, fps = 60, fileSizeBytes = 25_000_000L, abrKbps = 0, tbrKbps = 3200
-            ),
-            com.example.features.downloader.ParsedFormatInfo(
-                formatId = "22", ext = "mp4", vcodec = "avc1.64001F", acodec = "mp4a.40.2",
-                width = 1280, height = 720, fps = 30, fileSizeBytes = 12_000_000L, abrKbps = 128, tbrKbps = 1600
-            ),
-            com.example.features.downloader.ParsedFormatInfo(
-                formatId = "140", ext = "m4a", vcodec = "none", acodec = "mp4a.40.2",
-                width = 0, height = 0, fps = 0, fileSizeBytes = 2_000_000L, abrKbps = 128, tbrKbps = 128
-            )
-        )
-        val options = com.example.features.downloader.YtDlpEngine.buildQualityOptions(formats, 60_000L)
-        val videoIds = options.filter { !it.isAudioOnly }.map { it.id }
-        assertEquals(listOf("video_1080", "video_720"), videoIds)
-        assertFalse(videoIds.contains("video_2160"))
-        assertFalse(videoIds.contains("video_1440"))
-        assertEquals(
-            "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
-            options.first { it.id == "video_1080" }.formatSelector
-        )
-        val audioIds = options.filter { it.isAudioOnly }.map { it.id }
-        assertTrue(audioIds.containsAll(listOf("audio_mp3_320", "audio_mp3_192", "audio_mp3_128", "audio_orig_m4a")))
+    fun remoteExtractorClient_routesDirectLinksAndSocialHostsCorrectly() {
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("www.tiktok.com"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("vt.tiktok.com"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("youtube.com"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("youtu.be"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("instagram.com"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("fb.watch"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("x.com"))
+        assertFalse(com.example.features.downloader.RemoteExtractorClient.isKnownSocialVideoHost("files.example.org"))
+
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.hasDirectFileExtension("https://cdn.example.com/movie.mp4?token=abc"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.hasDirectFileExtension("https://cdn.example.com/track.mp3"))
+        assertTrue(com.example.features.downloader.RemoteExtractorClient.hasDirectFileExtension("https://cdn.example.com/archive.zip"))
+        assertFalse(com.example.features.downloader.RemoteExtractorClient.hasDirectFileExtension("https://www.tiktok.com/@u/video/12345"))
+
+        assertEquals("45s", com.example.features.downloader.RemoteExtractorClient.formatEtaSeconds(45L))
+        assertEquals("2m 5s", com.example.features.downloader.RemoteExtractorClient.formatEtaSeconds(125L))
+        assertEquals("1h 1m", com.example.features.downloader.RemoteExtractorClient.formatEtaSeconds(3665L))
     }
 
     @Test
-    fun ytDlpEngine_parsesProgressWithoutNegativePercentGlitches() {
-        val indeterminate = com.example.features.downloader.YtDlpEngine.parseProgressLine(-1f, 0L, "[download] Destination: out.mp4")
-        assertEquals(-1, indeterminate.percent)
-        assertFalse(indeterminate.isMerging)
-
-        val live = com.example.features.downloader.YtDlpEngine.parseProgressLine(
-            42.7f, 18L, "[download]  42.7% of   50.00MiB at    3.42MiB/s ETA 00:18"
-        )
-        assertEquals(42, live.percent)
-        assertEquals("3.42MiB/s", live.speedText)
-        assertEquals("00:18", live.etaText)
-        assertFalse(live.isMerging)
-
-        val merging = com.example.features.downloader.YtDlpEngine.parseProgressLine(
-            -1f, 0L, "[Merger] Merging formats into \"video.mp4\""
-        )
-        assertTrue(merging.isMerging)
-        assertEquals(99, merging.percent)
+    fun nativeMediaMerger_validatesMp4CompatibleCodecs() {
+        assertTrue(com.example.features.downloader.NativeMediaMerger.isMp4Compatible("video/avc", "audio/mp4a-latm"))
+        assertTrue(com.example.features.downloader.NativeMediaMerger.isMp4Compatible("video/hevc", "audio/mp4a-latm"))
+        assertFalse(com.example.features.downloader.NativeMediaMerger.isMp4Compatible("video/x-vnd.on2.vp9", "audio/opus"))
     }
 }

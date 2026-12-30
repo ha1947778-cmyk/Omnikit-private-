@@ -794,4 +794,102 @@ class MainActivityNavigationRobolectricTest {
         val fallback = com.example.updater.ManifestValidator.selectBestAsset(manifest, arrayOf("x86_64"))
         assertTrue(fallback.apkUrl.endsWith("Omnikit-v1.0.5.apk"))
     }
+
+    @Test
+    fun serverConfigParser_keepsOnlyValidHttpsEndpoints() {
+        val json = """
+            {
+              "version": 1,
+              "endpoints": [
+                {"name": "Primary", "url": "https://worker.example.com/", "type": "omnikit"},
+                {"name": "Insecure", "url": "http://bad.example.com", "type": "omnikit"},
+                {"name": "Backup", "url": "https://cobalt.example.org", "type": "cobalt"}
+              ]
+            }
+        """.trimIndent()
+        val cfg = com.example.features.downloader.ServerConfigParser.parse(json).getOrThrow()
+        assertEquals(2, cfg.endpoints.size)
+        assertEquals("https://worker.example.com", cfg.endpoints[0].url)
+        assertEquals("cobalt", cfg.endpoints[1].type)
+    }
+
+    @Test
+    fun remoteExtractorClient_parses4kAdaptiveAndAudioFormatsInDescendingOrder() {
+        val json = """
+            {
+              "title": "Demo 4K Clip",
+              "uploader": "Creator",
+              "durationSec": 95,
+              "thumbnail": "https://img.example.com/t.jpg",
+              "formats": [
+                {"id": "v720", "height": 720, "ext": "mp4", "url": "https://cdn.example.com/720.mp4", "approxSizeBytes": 12000000},
+                {"id": "a_mp3", "isAudioOnly": true, "ext": "mp3", "bitrateKbps": 192, "url": "https://cdn.example.com/audio.mp3", "approxSizeBytes": 2400000},
+                {"id": "v2160", "height": 2160, "ext": "mp4", "url": "https://cdn.example.com/4k.mp4", "audioUrl": "https://cdn.example.com/a.m4a", "approxSizeBytes": 85000000}
+              ]
+            }
+        """.trimIndent()
+        val meta = com.example.features.downloader.RemoteExtractorClient.parseOmnikitExtractJson(
+            rawJson = json,
+            sourceUrl = "https://www.youtube.com/watch?v=abc",
+            platform = MediaPlatform.DIRECT,
+            extractorName = "Worker"
+        ).getOrThrow()
+        assertEquals("Demo 4K Clip", meta.title)
+        assertEquals(listOf("v2160", "v720", "a_mp3"), meta.options.map { it.id })
+        assertTrue(meta.options[0].needsMuxing)
+        assertEquals("4K (2160p)", meta.options[0].label)
+        assertTrue(meta.options[2].isAudioOnly)
+    }
+
+    @Test
+    fun downloadQueue_pausesActiveMediaForUpdateAndRequeuesForResume() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, OmnikitDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dao = db.omnikitDao()
+        val repo = com.example.features.downloader.DownloadQueueRepository(context, dao)
+
+        val mediaMeta = com.example.features.downloader.FetchedMediaMetadata(
+            sourceUrl = "https://cdn.example.com/video.mp4",
+            title = "Large Video",
+            uploader = "cdn",
+            durationSec = 0L,
+            thumbnailUrl = null,
+            platform = MediaPlatform.DIRECT,
+            options = listOf(
+                com.example.features.downloader.MediaQualityOption(
+                    id = "direct_mp4",
+                    label = "Direct File (MP4)",
+                    subtitle = "video/mp4",
+                    height = 0,
+                    outputContainer = "mp4",
+                    formatSelector = "direct",
+                    isDirectFile = true,
+                    directUrl = "https://cdn.example.com/video.mp4",
+                    approxSizeBytes = 10_000_000L,
+                    acceptRanges = true
+                )
+            ),
+            isDirectBinary = true
+        )
+        val mediaTask = repo.enqueue(mediaMeta, mediaMeta.options.first())
+        repo.updateProgress(mediaTask.taskId, com.example.core.database.QueueStatus.DOWNLOADING, 42, 4_200_000L, 10_000_000L, "2 MB/s", "3s")
+
+        val pausedCount = repo.pauseAllMediaForUpdate()
+        assertEquals(1, pausedCount)
+        assertEquals(
+            com.example.core.database.QueueStatus.PAUSED_BY_UPDATE,
+            repo.getTask(mediaTask.taskId)?.status
+        )
+        assertEquals(1, repo.getPausedByUpdateTasks().size)
+
+        val requeued = repo.requeuePausedByUpdate()
+        assertEquals(1, requeued)
+        val after = repo.getTask(mediaTask.taskId)!!
+        assertEquals(com.example.core.database.QueueStatus.QUEUED, after.status)
+        assertEquals(4_200_000L, after.downloadedBytes)
+        assertTrue(after.needsRefetchOnResume)
+        db.close()
+    }
 }

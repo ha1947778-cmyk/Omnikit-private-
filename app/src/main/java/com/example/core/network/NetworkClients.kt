@@ -1,7 +1,9 @@
 package com.example.core.network
 
 import com.squareup.moshi.JsonClass
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -78,17 +80,61 @@ interface OwnerAnalyticsApiService {
 }
 
 object NetworkClients {
+    val sharedConnectionPool: ConnectionPool by lazy {
+        ConnectionPool(8, 5, TimeUnit.MINUTES)
+    }
+
+    /**
+     * General API client for Retrofit services (currency, analytics, update manifests).
+     */
     val okHttpClient: OkHttpClient by lazy {
         val logger = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BASIC
         }
         OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
+            .connectionPool(sharedConnectionPool)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor(logger)
+            .build()
+    }
+
+    /**
+     * Blazing-fast client strictly for link HEAD probes, server_config.json, and remote format extraction.
+     * Short connect (5s), hard read (10s), and overall call (12s) timeouts guarantee "Fetching Formats" never hangs.
+     */
+    val fastExtractorClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    /**
+     * Dedicated binary streaming client for media and APK update downloads (HTTP/2 + connection pooling,
+     * no interceptor logging overhead to eliminate GC stutter during multi-MB/s parallel chunks).
+     */
+    val downloadClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
             .build()
     }
 

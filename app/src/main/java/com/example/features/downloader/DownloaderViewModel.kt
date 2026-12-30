@@ -6,27 +6,33 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.analytics.AnalyticsTracker
 import com.example.core.database.DownloadQueueEntity
+import com.example.core.database.QueueStatus
 import com.example.core.network.NetworkClients
 import com.example.core.preferences.UserPreferencesRepository
 import com.example.data.repository.OmnikitRepository
-import com.example.features.downloader.providers.DirectMediaProvider
-import com.example.features.downloader.providers.InMemorySessionCookieJar
 import com.example.features.downloader.providers.MediaPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 sealed interface DownloadJobState {
     data object Idle : DownloadJobState
     data class Preparing(val sourceUrl: String) : DownloadJobState
-    data class Resolving(val sourceUrl: String, val platform: MediaPlatform) : DownloadJobState
+    data class Resolving(
+        val sourceUrl: String,
+        val platform: MediaPlatform,
+        val statusText: String = "Inspecting media link...",
+        val elapsedSeconds: Int = 0
+    ) : DownloadJobState
     data class PreviewReady(
         val metadata: FetchedMediaMetadata,
         val selectedOptionId: String
@@ -42,17 +48,19 @@ sealed interface DownloadJobState {
     data class Cancelled(val metadata: FetchedMediaMetadata?) : DownloadJobState
     data class Error(
         val message: String,
-        val metadata: FetchedMediaMetadata? = null
+        val metadata: FetchedMediaMetadata? = null,
+        val sourceUrl: String = ""
     ) : DownloadJobState
 }
 
 class DownloaderViewModel(
     private val repository: OmnikitRepository,
     private val analyticsTracker: AnalyticsTracker? = null,
-    private val httpClient: OkHttpClient = NetworkClients.okHttpClient,
+    private val httpClient: OkHttpClient = NetworkClients.fastExtractorClient,
     private val queueRepository: DownloadQueueRepository? = null,
     private val preferencesRepository: UserPreferencesRepository? = null,
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    private val remoteExtractorClient: RemoteExtractorClient? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<DownloadJobState>(DownloadJobState.Idle)
@@ -63,44 +71,85 @@ class DownloaderViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     private var fetchJob: Job? = null
+    private var timerJob: Job? = null
     private var lastMetadata: FetchedMediaMetadata? = null
+    private var lastRequestedUrl: String = ""
     private var lastResolveClickMs: Long = 0L
     private var lastEnqueueClickMs: Long = 0L
 
+    private fun resolveClient(): RemoteExtractorClient? {
+        if (remoteExtractorClient != null) return remoteExtractorClient
+        val ctx = appContext ?: return null
+        val prefs = preferencesRepository ?: return null
+        val cfgRepo = ServerConfigRepository(ctx, httpClient, prefs)
+        return RemoteExtractorClient(httpClient, cfgRepo)
+    }
+
     fun resolveForPreview(rawUrl: String): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastResolveClickMs < 450L) return false
+        if (now - lastResolveClickMs < 400L) return false
 
         val validation = MediaDownloaderEngine.validateAndClassifyUrl(rawUrl)
         if (!validation.isValid) {
-            _state.value = DownloadJobState.Error(validation.errorMessage ?: "Invalid link URL.")
+            _state.value = DownloadJobState.Error(
+                message = validation.errorMessage ?: "Invalid link URL.",
+                sourceUrl = rawUrl.trim()
+            )
             return false
         }
         lastResolveClickMs = now
+        lastRequestedUrl = validation.normalizedUrl
 
         fetchJob?.cancel()
+        timerJob?.cancel()
         lastMetadata = null
-        fetchJob = viewModelScope.launch {
-            _state.value = DownloadJobState.Resolving(validation.normalizedUrl, validation.platform)
 
-            val ctx = appContext
-            val result: Result<FetchedMediaMetadata> = try {
-                // Fast HEAD check for direct binary files (MP4/MP3/PDF/etc.)
-                val directProbe = if (validation.platform == MediaPlatform.DIRECT) {
-                    probeDirectBinary(validation.normalizedUrl)
-                } else null
+        _state.value = DownloadJobState.Resolving(
+            sourceUrl = validation.normalizedUrl,
+            platform = validation.platform,
+            statusText = if (RemoteExtractorClient.isKnownSocialVideoHost(RemoteExtractorClient.extractHost(validation.normalizedUrl)) &&
+                !RemoteExtractorClient.hasDirectFileExtension(validation.normalizedUrl)
+            ) {
+                "Fetching formats..."
+            } else {
+                "Checking direct link..."
+            },
+            elapsedSeconds = 0
+        )
 
-                if (directProbe != null) {
-                    Result.success(directProbe)
-                } else if (ctx != null) {
-                    YtDlpEngine.fetchMediaInfo(ctx, validation.normalizedUrl, validation.platform)
+        timerJob = viewModelScope.launch {
+            var elapsed = 0
+            while (isActive) {
+                delay(1_000L)
+                elapsed++
+                val current = _state.value
+                if (current is DownloadJobState.Resolving) {
+                    _state.value = current.copy(elapsedSeconds = elapsed)
                 } else {
-                    Result.failure(IllegalStateException("Download engine context unavailable."))
+                    break
+                }
+            }
+        }
+
+        fetchJob = viewModelScope.launch {
+            val client = resolveClient()
+            val result: Result<FetchedMediaMetadata> = try {
+                if (client == null) {
+                    Result.failure(IllegalStateException("Extractor client is unavailable."))
+                } else {
+                    client.fetchMediaInfo(validation.normalizedUrl) { status ->
+                        val current = _state.value
+                        if (current is DownloadJobState.Resolving) {
+                            _state.value = current.copy(statusText = status)
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
+            } finally {
+                timerJob?.cancel()
             }
 
             result.fold(
@@ -113,7 +162,8 @@ class DownloaderViewModel(
                 },
                 onFailure = { err ->
                     _state.value = DownloadJobState.Error(
-                        message = err.localizedMessage ?: "Unable to fetch media info from this link."
+                        message = err.localizedMessage ?: "Unable to fetch media formats from this link.",
+                        sourceUrl = validation.normalizedUrl
                     )
                 }
             )
@@ -121,41 +171,14 @@ class DownloaderViewModel(
         return true
     }
 
-    private suspend fun probeDirectBinary(url: String): FetchedMediaMetadata? {
-        val lowerPath = url.substringBefore('?').lowercase()
-        val looksDirect = listOf(".mp4", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".opus", ".wav", ".pdf", ".zip")
-            .any { lowerPath.endsWith(it) }
-        if (!looksDirect) return null
-
-        val cookieJar = InMemorySessionCookieJar()
-        val sessionClient = httpClient.newBuilder().cookieJar(cookieJar).build()
-        val res = DirectMediaProvider.resolve(sessionClient, cookieJar, url).getOrNull() ?: return null
-        val options = res.options.map { opt ->
-            MediaQualityOption(
-                id = opt.id,
-                label = if (opt.isAudioOnly) "Audio (${opt.extension.uppercase()})" else "Original File (${opt.extension.uppercase()})",
-                subLabel = "Direct resumable download",
-                qualityBadge = opt.qualityBadge,
-                formatSelector = "direct",
-                outputContainer = opt.extension,
-                mimeType = opt.mimeType,
-                approxSizeBytes = opt.fileSizeBytes,
-                isAudioOnly = opt.isAudioOnly,
-                isDirectFile = true,
-                directUrl = opt.candidateUrls.firstOrNull() ?: url
-            )
+    fun retryLastFetch() {
+        val url = lastRequestedUrl.ifBlank {
+            (_state.value as? DownloadJobState.Error)?.sourceUrl.orEmpty()
         }
-        return FetchedMediaMetadata(
-            sourceUrl = res.sourceUrl,
-            platform = MediaPlatform.DIRECT,
-            title = res.title,
-            authorHandle = null,
-            thumbnailUrl = res.thumbnailUrl,
-            durationMs = res.durationMs.coerceAtLeast(0L),
-            maxHeight = 0,
-            options = options,
-            isDirectFile = true
-        )
+        if (url.isNotBlank()) {
+            lastResolveClickMs = 0L
+            resolveForPreview(url)
+        }
     }
 
     fun selectOption(optionId: String) {
@@ -199,6 +222,26 @@ class DownloaderViewModel(
             )
             onEnqueued(task.taskId)
         }
+    }
+
+    fun resumePausedByUpdateIfNeeded(context: Context, autoResume: Boolean = true) {
+        val repo = queueRepository ?: return
+        viewModelScope.launch {
+            val paused = repo.getPausedByUpdateTasks()
+            if (paused.isNotEmpty() && autoResume) {
+                DownloadForegroundService.sendAction(
+                    context.applicationContext,
+                    DownloadForegroundService.ACTION_RESUME_AFTER_UPDATE
+                )
+            }
+        }
+    }
+
+    fun resumeAllPausedByUpdate(context: Context) {
+        DownloadForegroundService.sendAction(
+            context.applicationContext,
+            DownloadForegroundService.ACTION_RESUME_AFTER_UPDATE
+        )
     }
 
     fun pauseTask(context: Context, taskId: String) {
@@ -259,12 +302,13 @@ class DownloaderViewModel(
 
     fun cancelPreviewFetch() {
         fetchJob?.cancel()
+        timerJob?.cancel()
         _state.value = DownloadJobState.Cancelled(lastMetadata)
     }
 
     fun clearPreviewIfIdle() {
-        // Does NOT cancel any background DownloadForegroundService tasks
         fetchJob?.cancel()
+        timerJob?.cancel()
         lastMetadata = null
         _state.value = DownloadJobState.Idle
     }

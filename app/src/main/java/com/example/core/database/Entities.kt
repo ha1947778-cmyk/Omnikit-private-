@@ -46,7 +46,20 @@ data class DownloadQueueEntity(
     val errorMessage: String? = null,
     val fileMissing: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    // v3 columns for fast hybrid streams, MediaMuxer merging, and update-safe APK tasks
+    val resolvedUrl: String = "",
+    val audioUrl: String = "",
+    val audioTempPath: String = "",
+    val audioDownloadedBytes: Long = 0L,
+    val audioTotalBytes: Long = -1L,
+    val audioETag: String = "",
+    val acceptRanges: Boolean = false,
+    val isAppUpdate: Boolean = false,
+    val expectedSha256: String = "",
+    val targetVersionCode: Long = 0L,
+    val targetVersionName: String = "",
+    val needsRefetchOnResume: Boolean = false
 )
 
 object QueueStatus {
@@ -55,6 +68,7 @@ object QueueStatus {
     const val DOWNLOADING = "DOWNLOADING"
     const val MERGING = "MERGING"
     const val PAUSED = "PAUSED"
+    const val PAUSED_BY_UPDATE = "PAUSED_BY_UPDATE"
     const val COMPLETED = "COMPLETED"
     const val FAILED = "FAILED"
     const val CANCELLED = "CANCELLED"

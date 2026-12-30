@@ -492,6 +492,36 @@ class ApkUpdateManager(
         }
     }
 
+    suspend fun verifyReadyApkFile(
+        apkFile: File,
+        expectedSha256: String,
+        expectedSizeBytes: Long,
+        expectedMinVersionCode: Long
+    ): Result<File> = withContext(Dispatchers.IO) {
+        if (!apkFile.exists() || apkFile.length() == 0L) {
+            return@withContext Result.failure(IllegalStateException("Downloaded APK file is missing or empty."))
+        }
+        if (expectedSizeBytes > 0L && apkFile.length() != expectedSizeBytes) {
+            apkFile.delete()
+            return@withContext Result.failure(
+                SecurityException("Downloaded APK size mismatch. File discarded for your security.")
+            )
+        }
+        val actualHash = SecurityUtils.sha256Hex(apkFile)
+        if (!actualHash.equals(expectedSha256, ignoreCase = true)) {
+            apkFile.delete()
+            return@withContext Result.failure(
+                SecurityException("APK checksum verification failed. File discarded for your security.")
+            )
+        }
+        val verificationError = verifyDownloadedArchive(apkFile, expectedMinVersionCode)
+        if (verificationError != null) {
+            apkFile.delete()
+            return@withContext Result.failure(SecurityException(verificationError))
+        }
+        Result.success(apkFile)
+    }
+
     @Suppress("DEPRECATION")
     private fun verifyDownloadedArchive(apkFile: File, expectedMinVersionCode: Long): String? {
         val pm = context.packageManager

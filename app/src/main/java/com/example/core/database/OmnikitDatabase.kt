@@ -37,9 +37,19 @@ interface OmnikitDao {
 
     @Query(
         "SELECT * FROM download_queue WHERE status IN ('QUEUED', 'PREPARING', 'DOWNLOADING', 'MERGING') " +
-            "ORDER BY createdAt ASC"
+            "ORDER BY isAppUpdate DESC, createdAt ASC"
     )
     suspend fun getActiveQueueTasks(): List<DownloadQueueEntity>
+
+    @Query("SELECT * FROM download_queue WHERE status = 'PAUSED_BY_UPDATE' ORDER BY createdAt ASC")
+    suspend fun getPausedByUpdateTasks(): List<DownloadQueueEntity>
+
+    @Query(
+        "SELECT * FROM download_queue WHERE isAppUpdate = 1 " +
+            "AND status IN ('QUEUED', 'PREPARING', 'DOWNLOADING', 'PAUSED', 'COMPLETED') " +
+            "ORDER BY updatedAt DESC LIMIT 1"
+    )
+    suspend fun getLatestAppUpdateTask(): DownloadQueueEntity?
 
     @Query("SELECT * FROM download_queue WHERE status = 'COMPLETED'")
     suspend fun getCompletedQueueTasks(): List<DownloadQueueEntity>
@@ -67,6 +77,7 @@ interface OmnikitDao {
     @Query(
         "UPDATE download_queue SET partialFilePath = :partialPath, eTag = :eTag, " +
             "totalBytes = CASE WHEN :totalBytes > 0 THEN :totalBytes ELSE totalBytes END, " +
+            "downloadedBytes = CASE WHEN :downloadedBytes >= 0 THEN :downloadedBytes ELSE downloadedBytes END, " +
             "updatedAt = :updatedAt WHERE taskId = :taskId"
     )
     suspend fun updateQueueResumeMeta(
@@ -74,6 +85,37 @@ interface OmnikitDao {
         partialPath: String,
         eTag: String,
         totalBytes: Long,
+        downloadedBytes: Long = -1L,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query(
+        "UPDATE download_queue SET audioTempPath = :audioTempPath, audioETag = :audioETag, " +
+            "audioTotalBytes = CASE WHEN :audioTotalBytes > 0 THEN :audioTotalBytes ELSE audioTotalBytes END, " +
+            "audioDownloadedBytes = CASE WHEN :audioDownloadedBytes >= 0 THEN :audioDownloadedBytes ELSE audioDownloadedBytes END, " +
+            "updatedAt = :updatedAt WHERE taskId = :taskId"
+    )
+    suspend fun updateQueueAudioResumeMeta(
+        taskId: String,
+        audioTempPath: String,
+        audioETag: String,
+        audioTotalBytes: Long,
+        audioDownloadedBytes: Long = -1L,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query(
+        "UPDATE download_queue SET resolvedUrl = :resolvedUrl, audioUrl = :audioUrl, " +
+            "eTag = :eTag, audioETag = :audioETag, acceptRanges = :acceptRanges, " +
+            "needsRefetchOnResume = 0, updatedAt = :updatedAt WHERE taskId = :taskId"
+    )
+    suspend fun updateQueueUrlsAndETag(
+        taskId: String,
+        resolvedUrl: String,
+        audioUrl: String,
+        eTag: String,
+        audioETag: String,
+        acceptRanges: Boolean,
         updatedAt: Long = System.currentTimeMillis()
     )
 
@@ -89,11 +131,31 @@ interface OmnikitDao {
     )
 
     @Query(
+        "UPDATE download_queue SET status = 'PAUSED_BY_UPDATE', speedText = '', etaText = '', " +
+            "errorMessage = 'Paused automatically for app update', updatedAt = :updatedAt " +
+            "WHERE isAppUpdate = 0 AND taskId != :excludeTaskId " +
+            "AND status IN ('QUEUED', 'PREPARING', 'DOWNLOADING', 'MERGING')"
+    )
+    suspend fun pauseAllActiveMediaForUpdate(
+        excludeTaskId: String = "",
+        updatedAt: Long = System.currentTimeMillis()
+    ): Int
+
+    @Query(
+        "UPDATE download_queue SET status = 'QUEUED', errorMessage = NULL, " +
+            "needsRefetchOnResume = 1, updatedAt = :updatedAt " +
+            "WHERE status = 'PAUSED_BY_UPDATE'"
+    )
+    suspend fun requeuePausedByUpdateTasks(
+        updatedAt: Long = System.currentTimeMillis()
+    ): Int
+
+    @Query(
         "UPDATE download_queue SET status = 'COMPLETED', progressPercent = 100, " +
             "downloadedBytes = :sizeBytes, totalBytes = :sizeBytes, " +
             "savedFileName = :fileName, savedUri = :uri, savedMimeType = :mimeType, " +
             "speedText = '', etaText = '', errorMessage = NULL, fileMissing = 0, " +
-            "partialFilePath = '', updatedAt = :updatedAt WHERE taskId = :taskId"
+            "partialFilePath = '', audioTempPath = '', updatedAt = :updatedAt WHERE taskId = :taskId"
     )
     suspend fun markQueueCompleted(
         taskId: String,
@@ -182,7 +244,7 @@ interface OmnikitDao {
         RecentFileEntity::class,
         SearchHistoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class OmnikitDatabase : RoomDatabase() {
@@ -225,6 +287,23 @@ abstract class OmnikitDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `resolvedUrl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `audioUrl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `audioTempPath` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `audioDownloadedBytes` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `audioTotalBytes` INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `audioETag` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `acceptRanges` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `isAppUpdate` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `expectedSha256` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `targetVersionCode` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `targetVersionName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `download_queue` ADD COLUMN `needsRefetchOnResume` INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

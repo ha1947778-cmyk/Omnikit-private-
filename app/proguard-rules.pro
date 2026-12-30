@@ -1,37 +1,56 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Omnikit release ProGuard / R8 rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Retrofit & OkHttp
+-keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
+-keepclassmembers,allowshrinking,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Moshi reflection / generated adapters
+-keepclasseswithmembers class * {
+    @com.squareup.moshi.JsonClass <fields>;
+}
+-keepclassmembers class * {
+    @com.squareup.moshi.Json <fields>;
+}
+-keep @com.squareup.moshi.JsonClass class * { *; }
+-keep class com.squareup.moshi.** { *; }
+-dontwarn com.squareup.moshi.**
 
-# youtubedl-android (yt-dlp, ffmpeg, aria2c)
--keep class com.yausername.** { *; }
--keepclassmembers class com.yausername.** { *; }
--dontwarn com.yausername.**
+# Room entities, DAOs, and Database
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keepclassmembers @androidx.room.Entity class * { *; }
+-keep class com.example.core.database.** { *; }
+-dontwarn androidx.room.paging.**
 
-# Jackson used internally by youtubedl-android VideoInfo mapper
--keep class com.fasterxml.jackson.** { *; }
--keepclassmembers class com.fasterxml.jackson.** { *; }
--dontwarn com.fasterxml.jackson.**
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+# Kotlinx Coroutines
+-dontwarn kotlinx.coroutines.**
 
-# Apache Commons Compress / IO used by youtubedl-android extractor extraction
--dontwarn org.apache.commons.compress.**
--dontwarn org.apache.commons.io.**
+# App Update & Server Config JSON models
+-keep class com.example.updater.UpdateManifest { *; }
+-keep class com.example.updater.AbiApkAsset { *; }
+-keep class com.example.features.downloader.ServerConfig { *; }
+-keep class com.example.features.downloader.ExtractorEndpoint { *; }
+-keep class com.example.features.downloader.FetchedMediaMetadata { *; }
+-keep class com.example.features.downloader.MediaQualityOption { *; }
 
+# Firebase Firestore / App Check
+-dontwarn com.google.firebase.**
+-keepclassmembers class * implements java.io.Serializable {
+    static final long serialVersionUID;
+    private static final java.io.ObjectStreamField[] serialPersistentFields;
+    private void writeObject(java.io.ObjectOutputStream);
+    private void readObject(java.io.ObjectInputStream);
+    java.lang.Object writeReplace();
+    java.lang.Object readResolve();
+}

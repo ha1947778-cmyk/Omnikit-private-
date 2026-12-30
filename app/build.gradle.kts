@@ -15,10 +15,10 @@ android {
   defaultConfig {
     val propVersionCode = (project.findProperty("OMNIKIT_VERSION_CODE") as? String)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
       ?: System.getenv("OMNIKIT_VERSION_CODE")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
-      ?: 11
+      ?: 12
     val propVersionName = (project.findProperty("OMNIKIT_VERSION_NAME") as? String)?.trim()?.takeIf { it.isNotEmpty() }
       ?: System.getenv("OMNIKIT_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
-      ?: "1.0.5"
+      ?: "1.0.6"
     val manifestUrl = (project.findProperty("OMNIKIT_UPDATE_MANIFEST_URL") as? String)?.trim()
       ?: System.getenv("OMNIKIT_UPDATE_MANIFEST_URL")?.trim()
       ?: ""
@@ -58,7 +58,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       vcsInfo {
         include = false
       }
@@ -115,7 +116,6 @@ android {
   }
   packaging {
     jniLibs {
-      // Required by io.github.junkfood02.youtubedl-android so libpython/libffmpeg/libaria2c extract and execute cleanly.
       useLegacyPackaging = true
     }
     resources {
@@ -306,9 +306,6 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.retrofit)
-  implementation(libs.youtubedl.library)
-  implementation(libs.youtubedl.ffmpeg)
-  implementation(libs.youtubedl.aria2c)
   // implementation(libs.zxing.core)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

@@ -10,15 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Sync
@@ -32,6 +35,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -43,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -62,7 +69,6 @@ import com.example.R
 import com.example.core.preferences.ThemeMode
 import com.example.core.preferences.UserPreferences
 import com.example.core.utils.FormatUtils
-import com.example.features.downloader.ExtractorChannel
 import com.example.ui.components.ErrorBanner
 import kotlinx.coroutines.launch
 
@@ -79,11 +85,13 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val updateState by settingsViewModel.updateState.collectAsStateWithLifecycle()
-    val extractorState by settingsViewModel.extractorState.collectAsStateWithLifecycle()
+    val serverState by settingsViewModel.serverState.collectAsStateWithLifecycle()
 
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
-    var selectedChannel by remember { mutableStateOf(ExtractorChannel.STABLE) }
+    var customServerInput by rememberSaveable(preferences.customExtractorServerUrl) {
+        mutableStateOf(preferences.customExtractorServerUrl)
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -95,13 +103,12 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Global UpdateStatusDialog is also rendered at AppRoot level; keep Settings self-contained when tested standalone.
     if (updateState !is UpdateUiState.Idle) {
         UpdateStatusDialog(
             state = updateState,
-            onDownload = { settingsViewModel.startUpdateDownload(it) },
-            onCancelDownload = { settingsViewModel.cancelUpdateDownload() },
-            onInstall = { settingsViewModel.launchInstallerOrPermission() },
+            onDownload = { settingsViewModel.startUpdateDownload(it, context) },
+            onCancelDownload = { settingsViewModel.cancelUpdateDownload(context) },
+            onInstall = { settingsViewModel.launchInstallerOrPermission(context) },
             onOpenUnknownSources = {
                 runCatching {
                     context.startActivity(settingsViewModel.openUnknownSourcesSettingsIntent())
@@ -232,9 +239,9 @@ fun SettingsScreen(
                     }
                 }
 
-                // 1b. Update Extractor Engine (yt-dlp Stable / Nightly)
+                // 2. Extractor Server (Fast remote API + latency ping)
                 item {
-                    val isUpdating = extractorState is ExtractorUpdateUiState.Updating
+                    val isTesting = serverState is ExtractorServerUiState.Testing
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -245,76 +252,103 @@ fun SettingsScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Dns,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Extractor Server",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Custom Cloudflare Worker or FastAPI tunnel URL (HTTPS)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = customServerInput,
+                                onValueChange = { customServerInput = it },
+                                label = { Text("Server URL") },
+                                placeholder = { Text("https://omnikit-api.yourname.workers.dev") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("extractor_server_input")
+                            )
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { settingsViewModel.saveCustomServerUrl(customServerInput) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("save_extractor_server_button")
+                                ) {
+                                    Text("Save")
+                                }
+                                OutlinedButton(
+                                    onClick = { settingsViewModel.pingExtractorServer(customServerInput) },
+                                    enabled = !isTesting,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("ping_extractor_server_button")
+                                ) {
+                                    Icon(Icons.Rounded.NetworkCheck, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (isTesting) "Testing..." else "Ping")
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Sync,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text(
-                                            text = "Update Extractor Engine",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "Keep video formats working without rebuilding",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                TextButton(
+                                    onClick = {
+                                        customServerInput = ""
+                                        settingsViewModel.saveCustomServerUrl("")
                                     }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                FilterChip(
-                                    selected = selectedChannel == ExtractorChannel.STABLE,
-                                    onClick = { selectedChannel = ExtractorChannel.STABLE },
-                                    label = { Text("Stable") },
-                                    modifier = Modifier.testTag("extractor_channel_stable")
-                                )
-                                FilterChip(
-                                    selected = selectedChannel == ExtractorChannel.NIGHTLY,
-                                    onClick = { selectedChannel = ExtractorChannel.NIGHTLY },
-                                    label = { Text("Nightly") },
-                                    modifier = Modifier.testTag("extractor_channel_nightly")
-                                )
-                                Spacer(Modifier.weight(1f))
-                                Button(
-                                    onClick = { settingsViewModel.updateExtractorEngine(context, selectedChannel) },
-                                    enabled = !isUpdating,
-                                    modifier = Modifier.testTag("update_extractor_button")
                                 ) {
-                                    Text(if (isUpdating) "Updating..." else "Update")
+                                    Text("Reset to Default")
+                                }
+                                TextButton(
+                                    onClick = { settingsViewModel.refreshServerConfig() },
+                                    enabled = !isTesting
+                                ) {
+                                    Icon(Icons.Rounded.Sync, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Sync Config")
                                 }
                             }
-                            when (val ex = extractorState) {
-                                ExtractorUpdateUiState.Idle -> Unit
-                                is ExtractorUpdateUiState.Updating -> {
+
+                            when (val st = serverState) {
+                                ExtractorServerUiState.Idle -> Unit
+                                ExtractorServerUiState.Testing -> {
                                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                                 }
-                                is ExtractorUpdateUiState.Success -> {
+                                is ExtractorServerUiState.Success -> {
                                     Text(
-                                        text = ex.message,
+                                        text = st.message,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                is ExtractorUpdateUiState.Error -> {
+                                is ExtractorServerUiState.Error -> {
                                     Text(
-                                        text = ex.message,
+                                        text = st.message,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error
                                     )
@@ -324,7 +358,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 2. Appearance (Dark / Light / System)
+                // 3. Appearance (Dark / Light / System)
                 item {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -401,7 +435,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 4, 5, 6: Privacy Policy, Contact & Support, App Version
+                // 4. Privacy Policy, Support, App Version
                 item {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -512,7 +546,7 @@ fun UpdateStatusDialog(
                         }
                     }
                     is UpdateUiState.Downloading -> {
-                        Text("Downloading Omnikit-v${state.manifest.versionName}.apk...")
+                        Text("Downloading Omnikit-v${state.manifest.versionName}.apk in background...")
                         if (state.totalBytes > 0) {
                             val ratio = (state.bytesDownloaded.toFloat() / state.totalBytes).coerceIn(0f, 1f)
                             LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
@@ -526,6 +560,11 @@ fun UpdateStatusDialog(
                     }
                     is UpdateUiState.ReadyToInstall -> {
                         Text("Update package verified and ready to install.")
+                        Text(
+                            "Any active downloads will pause automatically and resume after updating.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (state.needsPermission) {
                             Text(
                                 "Allow 'Install unknown apps' for Omnikit before launching the installer.",

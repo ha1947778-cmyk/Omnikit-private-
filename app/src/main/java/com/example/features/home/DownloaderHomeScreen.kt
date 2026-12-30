@@ -543,7 +543,7 @@ private fun QueueTaskCard(
         QueueStatus.DOWNLOADING,
         QueueStatus.MERGING
     )
-    val isPaused = task.status == QueueStatus.PAUSED
+    val isPaused = task.status == QueueStatus.PAUSED || task.status == QueueStatus.PAUSED_BY_UPDATE
     val isCompleted = task.status == QueueStatus.COMPLETED
     val isFailed = task.status == QueueStatus.FAILED
 
@@ -576,8 +576,9 @@ private fun QueueTaskCard(
                         isCompleted && task.fileMissing -> "File moved or deleted · ${task.formatLabel}"
                         isCompleted -> "${task.formatLabel} · ${FormatUtils.formatFileSize(task.totalBytes)}"
                         isFailed -> task.errorMessage ?: "Download failed"
+                        task.status == QueueStatus.PAUSED_BY_UPDATE -> "Paused for app update · Tap ▶ to resume"
                         isPaused -> "Paused · ${task.formatLabel}"
-                        task.status == QueueStatus.MERGING -> "Merging audio & video..."
+                        task.status == QueueStatus.MERGING -> "Merging video & audio..."
                         task.status == QueueStatus.QUEUED -> "Queued · ${task.formatLabel}"
                         task.status == QueueStatus.CANCELLED -> "Cancelled"
                         else -> buildList {

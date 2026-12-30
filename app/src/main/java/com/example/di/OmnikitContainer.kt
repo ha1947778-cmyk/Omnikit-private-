@@ -9,6 +9,8 @@ import com.example.core.network.NetworkClients
 import com.example.core.preferences.UserPreferencesRepository
 import com.example.data.repository.OmnikitRepository
 import com.example.features.downloader.DownloadQueueRepository
+import com.example.features.downloader.RemoteExtractorClient
+import com.example.features.downloader.ServerConfigRepository
 import com.example.owner.OwnerRepository
 import com.example.updater.ApkUpdateManager
 import com.google.firebase.FirebaseApp
@@ -21,7 +23,7 @@ class OmnikitContainer(private val appContext: Context) {
             OmnikitDatabase::class.java,
             "omnikit_database.db"
         )
-            .addMigrations(OmnikitDatabase.MIGRATION_1_2)
+            .addMigrations(OmnikitDatabase.MIGRATION_1_2, OmnikitDatabase.MIGRATION_2_3)
             .fallbackToDestructiveMigration(false)
             .build()
     }
@@ -60,6 +62,21 @@ class OmnikitContainer(private val appContext: Context) {
         )
     }
 
+    val serverConfigRepository: ServerConfigRepository by lazy {
+        ServerConfigRepository(
+            context = appContext,
+            fastClient = NetworkClients.fastExtractorClient,
+            preferencesRepository = preferencesRepository
+        )
+    }
+
+    val remoteExtractorClient: RemoteExtractorClient by lazy {
+        RemoteExtractorClient(
+            fastClient = NetworkClients.fastExtractorClient,
+            serverConfigRepository = serverConfigRepository
+        )
+    }
+
     val analyticsTracker: AnalyticsTracker by lazy {
         AnalyticsTracker(
             preferencesRepository = preferencesRepository,
@@ -78,7 +95,7 @@ class OmnikitContainer(private val appContext: Context) {
     val apkUpdateManager: ApkUpdateManager by lazy {
         ApkUpdateManager(
             context = appContext,
-            okHttpClient = NetworkClients.okHttpClient
+            okHttpClient = NetworkClients.downloadClient
         )
     }
 }

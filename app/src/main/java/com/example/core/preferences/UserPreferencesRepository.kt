@@ -51,7 +51,11 @@ data class UserPreferences(
     val cachedRatesDate: String = "",
     val cachedRatesFetchedAt: Long = 0L,
     val lastNotifiedUpdateVersionCode: Long = 0L,
-    val batteryPromptShown: Boolean = false
+    val batteryPromptShown: Boolean = false,
+    val serverConfigUrl: String = "",
+    val customExtractorServerUrl: String = "",
+    val cachedServerConfigJson: String = "",
+    val autoResumeAfterUpdate: Boolean = true
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -71,6 +75,10 @@ class UserPreferencesRepository(private val context: Context) {
         val CACHED_RATES_FETCHED_AT = longPreferencesKey("cached_rates_fetched_at")
         val LAST_NOTIFIED_UPDATE_VERSION = longPreferencesKey("last_notified_update_version")
         val BATTERY_PROMPT_SHOWN = booleanPreferencesKey("battery_prompt_shown")
+        val SERVER_CONFIG_URL = stringPreferencesKey("server_config_url")
+        val CUSTOM_EXTRACTOR_SERVER_URL = stringPreferencesKey("custom_extractor_server_url")
+        val CACHED_SERVER_CONFIG_JSON = stringPreferencesKey("cached_server_config_json")
+        val AUTO_RESUME_AFTER_UPDATE = booleanPreferencesKey("auto_resume_after_update")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
@@ -88,7 +96,11 @@ class UserPreferencesRepository(private val context: Context) {
             cachedRatesDate = prefs[Keys.CACHED_RATES_DATE].orEmpty(),
             cachedRatesFetchedAt = prefs[Keys.CACHED_RATES_FETCHED_AT] ?: 0L,
             lastNotifiedUpdateVersionCode = prefs[Keys.LAST_NOTIFIED_UPDATE_VERSION] ?: 0L,
-            batteryPromptShown = prefs[Keys.BATTERY_PROMPT_SHOWN] ?: false
+            batteryPromptShown = prefs[Keys.BATTERY_PROMPT_SHOWN] ?: false,
+            serverConfigUrl = prefs[Keys.SERVER_CONFIG_URL].orEmpty(),
+            customExtractorServerUrl = prefs[Keys.CUSTOM_EXTRACTOR_SERVER_URL].orEmpty(),
+            cachedServerConfigJson = prefs[Keys.CACHED_SERVER_CONFIG_JSON].orEmpty(),
+            autoResumeAfterUpdate = prefs[Keys.AUTO_RESUME_AFTER_UPDATE] ?: true
         )
     }
 
@@ -138,5 +150,21 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setBatteryPromptShown(shown: Boolean) {
         dataStore.edit { it[Keys.BATTERY_PROMPT_SHOWN] = shown }
+    }
+
+    suspend fun setServerConfigUrl(url: String) {
+        dataStore.edit { it[Keys.SERVER_CONFIG_URL] = url.trim() }
+    }
+
+    suspend fun setCustomExtractorServerUrl(url: String) {
+        dataStore.edit { it[Keys.CUSTOM_EXTRACTOR_SERVER_URL] = url.trim() }
+    }
+
+    suspend fun saveCachedServerConfigJson(json: String) {
+        dataStore.edit { it[Keys.CACHED_SERVER_CONFIG_JSON] = json }
+    }
+
+    suspend fun setAutoResumeAfterUpdate(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_RESUME_AFTER_UPDATE] = enabled }
     }
 }

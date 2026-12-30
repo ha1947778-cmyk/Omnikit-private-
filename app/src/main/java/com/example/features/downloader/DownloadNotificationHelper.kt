@@ -209,6 +209,32 @@ internal object DownloadNotificationHelper {
         manager.notify(notifId, notification)
     }
 
+    fun showUpdateReadyNotification(
+        context: Context,
+        versionName: String,
+        taskId: String
+    ) {
+        if (!hasPostNotificationPermission(context)) return
+        ensureChannels(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val openIntent = PendingIntent.getActivity(
+            context,
+            notificationIdForTask(taskId),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_COMPLETE_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Omnikit v$versionName Ready")
+            .setContentText("Tap to open Omnikit and install the verified update.")
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        manager.notify(notificationIdForTask(taskId), notification)
+    }
+
     private fun serviceActionIntent(
         context: Context,
         action: String,

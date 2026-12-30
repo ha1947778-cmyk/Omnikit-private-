@@ -107,7 +107,8 @@ fun OmnikitAppRoot(
                     analyticsTracker = container.analyticsTracker,
                     queueRepository = container.downloadQueueRepository,
                     preferencesRepository = container.preferencesRepository,
-                    appContext = context.applicationContext
+                    appContext = context.applicationContext,
+                    remoteExtractorClient = container.remoteExtractorClient
                 )
             }
         }
@@ -124,13 +125,22 @@ fun OmnikitAppRoot(
                 SettingsViewModel(
                     updateManager = container.apkUpdateManager,
                     preferencesRepository = container.preferencesRepository,
-                    analyticsTracker = container.analyticsTracker
+                    analyticsTracker = container.analyticsTracker,
+                    queueRepository = container.downloadQueueRepository,
+                    serverConfigRepository = container.serverConfigRepository
                 )
             }
         }
     )
 
     val updateState by settingsViewModel.updateState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        downloaderViewModel.resumePausedByUpdateIfNeeded(
+            context = context,
+            autoResume = preferences.autoResumeAfterUpdate
+        )
+    }
 
     LaunchedEffect(openUpdateTrigger) {
         if (openUpdateTrigger > 0) {
@@ -152,9 +162,9 @@ fun OmnikitAppRoot(
     if (currentRoute != OmnikitRoutes.SETTINGS && updateState !is UpdateUiState.Idle) {
         UpdateStatusDialog(
             state = updateState,
-            onDownload = { settingsViewModel.startUpdateDownload(it) },
-            onCancelDownload = { settingsViewModel.cancelUpdateDownload() },
-            onInstall = { settingsViewModel.launchInstallerOrPermission() },
+            onDownload = { settingsViewModel.startUpdateDownload(it, context) },
+            onCancelDownload = { settingsViewModel.cancelUpdateDownload(context) },
+            onInstall = { settingsViewModel.launchInstallerOrPermission(context) },
             onOpenUnknownSources = {
                 runCatching {
                     context.startActivity(settingsViewModel.openUnknownSourcesSettingsIntent())

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -148,7 +149,10 @@ fun MediaPreviewScreen(
                                 showProgress = false
                             )
                             Spacer(Modifier.height(10.dp))
-                            OutlinedButton(onClick = handleBack, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = handleBack,
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
                                 Text("Back to Home")
                             }
                         }
@@ -158,7 +162,7 @@ fun MediaPreviewScreen(
                         item {
                             StatusBannerCard(
                                 statusLabel = "Preparing",
-                                detail = "Initializing on-device engine...",
+                                detail = "Starting fast format check...",
                                 showProgress = true
                             )
                             Spacer(Modifier.height(10.dp))
@@ -168,10 +172,14 @@ fun MediaPreviewScreen(
 
                     is DownloadJobState.Resolving -> {
                         item {
+                            val timerLabel = if (s.elapsedSeconds > 0) " (${s.elapsedSeconds}s)" else ""
                             StatusBannerCard(
-                                statusLabel = "Fetching Formats",
-                                detail = "Inspecting ${s.platform.label} media streams and available resolutions...",
-                                showProgress = true
+                                statusLabel = "Fetching Formats$timerLabel",
+                                detail = s.statusText,
+                                showProgress = true,
+                                extraNote = if (s.elapsedSeconds >= 5) {
+                                    "Still waiting on remote server (auto-timeout at 12s)..."
+                                } else null
                             )
                             Spacer(Modifier.height(10.dp))
                             CancelFetchButton(onClick = handleBack)
@@ -279,7 +287,7 @@ fun MediaPreviewScreen(
                         item {
                             OutlinedButton(
                                 onClick = { viewModel.restorePreviewOptions() },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
                                 Text("Download Another Quality")
                             }
@@ -297,12 +305,24 @@ fun MediaPreviewScreen(
                                 if (s.metadata != null) {
                                     Button(
                                         onClick = { viewModel.restorePreviewOptions() },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).height(48.dp)
                                     ) {
                                         Text("Choose Format")
                                     }
+                                } else {
+                                    Button(
+                                        onClick = { viewModel.retryLastFetch() },
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("preview_retry_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Retry")
+                                    }
                                 }
-                                OutlinedButton(onClick = handleBack, modifier = Modifier.weight(1f)) {
+                                OutlinedButton(
+                                    onClick = handleBack,
+                                    modifier = Modifier.weight(1f).height(48.dp)
+                                ) {
                                     Text("Back")
                                 }
                             }
@@ -315,7 +335,7 @@ fun MediaPreviewScreen(
                         }
                         item {
                             StatusBannerCard(
-                                statusLabel = "Failed",
+                                statusLabel = "Could Not Fetch Formats",
                                 detail = s.message,
                                 showProgress = false,
                                 isError = true
@@ -325,12 +345,24 @@ fun MediaPreviewScreen(
                                 if (s.metadata != null) {
                                     Button(
                                         onClick = { viewModel.restorePreviewOptions() },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).height(48.dp)
                                     ) {
                                         Text("Choose Format")
                                     }
+                                } else {
+                                    Button(
+                                        onClick = { viewModel.retryLastFetch() },
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("preview_retry_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Retry")
+                                    }
                                 }
-                                OutlinedButton(onClick = handleBack, modifier = Modifier.weight(1f)) {
+                                OutlinedButton(
+                                    onClick = handleBack,
+                                    modifier = Modifier.weight(1f).height(48.dp)
+                                ) {
                                     Text("Back")
                                 }
                             }
@@ -352,6 +384,7 @@ private fun QualitySelectorSheetContent(
     val videoOpts = metadata.options.filter { !it.isAudioOnly }
     val audioOpts = metadata.options.filter { it.isAudioOnly }
     val selectedOption = metadata.options.firstOrNull { it.id == selectedOptionId } ?: metadata.options.first()
+    val maxHeight = metadata.options.filter { !it.isAudioOnly }.maxOfOrNull { it.height } ?: 0
 
     LazyColumn(
         modifier = Modifier
@@ -367,7 +400,7 @@ private fun QualitySelectorSheetContent(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = if (metadata.maxHeight > 0) "Max available: ${metadata.maxHeight}p" else metadata.title,
+                text = if (maxHeight > 0) "Max available: ${maxHeight}p" else metadata.title,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -377,7 +410,7 @@ private fun QualitySelectorSheetContent(
         if (videoOpts.isNotEmpty()) {
             item {
                 Text(
-                    text = "Video (Merged Audio)",
+                    text = "Video",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -418,7 +451,7 @@ private fun QualitySelectorSheetContent(
             ) {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Start Download (${selectedOption.qualityBadge})")
+                Text("Start Download (${selectedOption.label})")
             }
         }
     }
@@ -438,7 +471,7 @@ private fun BackgroundTaskStatusCard(
     val status = task?.status ?: QueueStatus.QUEUED
     val isCompleted = status == QueueStatus.COMPLETED
     val isFailed = status == QueueStatus.FAILED
-    val isPaused = status == QueueStatus.PAUSED
+    val isPaused = status == QueueStatus.PAUSED || status == QueueStatus.PAUSED_BY_UPDATE
     val isActive = status in setOf(QueueStatus.QUEUED, QueueStatus.PREPARING, QueueStatus.DOWNLOADING, QueueStatus.MERGING)
 
     Card(
@@ -473,7 +506,8 @@ private fun BackgroundTaskStatusCard(
                             QueueStatus.QUEUED -> "Queued in Background"
                             QueueStatus.PREPARING -> "Preparing"
                             QueueStatus.DOWNLOADING -> "Downloading"
-                            QueueStatus.MERGING -> "Merging Audio & Video"
+                            QueueStatus.MERGING -> "Merging Video & Audio"
+                            QueueStatus.PAUSED_BY_UPDATE -> "Paused for App Update"
                             QueueStatus.PAUSED -> "Paused"
                             QueueStatus.COMPLETED -> "Completed"
                             QueueStatus.FAILED -> "Failed"
@@ -506,25 +540,25 @@ private fun BackgroundTaskStatusCard(
                     if (!task?.etaText.isNullOrBlank()) add("ETA ${task!!.etaText}")
                 }.joinToString(" · ")
                 Text(
-                    text = meta.ifBlank { "Runs safely in background even with screen off" },
+                    text = meta.ifBlank { "Runs safely in background even with screen locked" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isPaused) {
-                        Button(onClick = onResume, modifier = Modifier.weight(1f)) {
+                        Button(onClick = onResume, modifier = Modifier.weight(1f).height(48.dp)) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Resume")
                         }
                     } else {
-                        OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f).height(48.dp)) {
                             Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Pause")
                         }
                     }
-                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).height(48.dp)) {
                         Icon(Icons.Rounded.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.action_cancel))
@@ -547,7 +581,7 @@ private fun BackgroundTaskStatusCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onOpen(task.savedUri, task.savedMimeType) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -555,7 +589,7 @@ private fun BackgroundTaskStatusCard(
                     }
                     OutlinedButton(
                         onClick = { onShare(task.savedUri, task.savedMimeType, task.savedFileName) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -571,7 +605,7 @@ private fun BackgroundTaskStatusCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
-                Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onResume, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                     Text("Retry Download")
                 }
             }
@@ -581,6 +615,9 @@ private fun BackgroundTaskStatusCard(
 
 @Composable
 private fun MetadataHeaderCard(metadata: FetchedMediaMetadata) {
+    val maxHeight = remember(metadata.options) {
+        metadata.options.filter { !it.isAudioOnly }.maxOfOrNull { it.height } ?: 0
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -604,7 +641,7 @@ private fun MetadataHeaderCard(metadata: FetchedMediaMetadata) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
+                        .height(110.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
@@ -634,26 +671,26 @@ private fun MetadataHeaderCard(metadata: FetchedMediaMetadata) {
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
-                if (metadata.durationMs > 0L) {
+                if (metadata.durationSec > 0L) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
-                            text = FormatUtils.formatDurationMs(metadata.durationMs),
+                            text = FormatUtils.formatDurationMs(metadata.durationSec * 1000L),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
-                if (metadata.maxHeight > 0) {
+                if (maxHeight > 0) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = "Up to ${metadata.maxHeight}p",
+                            text = "Up to ${maxHeight}p",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -669,9 +706,9 @@ private fun MetadataHeaderCard(metadata: FetchedMediaMetadata) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (!metadata.authorHandle.isNullOrBlank()) {
+            if (metadata.uploader.isNotBlank()) {
                 Text(
-                    text = metadata.authorHandle,
+                    text = metadata.uploader,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -728,7 +765,7 @@ private fun QualityOptionRow(
                     fontWeight = FontWeight.SemiBold
                 )
                 val meta = buildList {
-                    if (option.subLabel.isNotBlank()) add(option.subLabel)
+                    if (option.subtitle.isNotBlank()) add(option.subtitle)
                     if (option.approxSizeBytes > 0L) add("~${FormatUtils.formatFileSize(option.approxSizeBytes)}")
                 }.joinToString(" · ")
                 Text(
@@ -751,7 +788,8 @@ private fun StatusBannerCard(
     statusLabel: String,
     detail: String,
     showProgress: Boolean,
-    isError: Boolean = false
+    isError: Boolean = false,
+    extraNote: String? = null
 ) {
     Card(
         colors = CardDefaults.cardColors(
@@ -780,6 +818,13 @@ private fun StatusBannerCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (!extraNote.isNullOrBlank()) {
+                Text(
+                    text = extraNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (showProgress) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }

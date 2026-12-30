@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-29",
+  "endpoints": [
+    {
+      "name": "Primary Cloudflare Worker",
+      "url": "https://omnikit-extractor.YOUR_SUBDOMAIN.workers.dev",
+      "type": "omnikit"
+    },
+    {
+      "name": "Backup Self-Hosted FastAPI",
+      "url": "https://api.YOUR_TUNNEL_DOMAIN.example",
+      "type": "omnikit"
+    }
+  ]
+}
